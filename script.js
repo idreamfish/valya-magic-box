@@ -1,0 +1,1606 @@
+/* ============================================================
+   АДВЕНТ-КАЛЕНДАРЬ ДЛЯ ВАЛИ — логика
+   ============================================================ */
+
+(() => {
+  'use strict';
+
+  /* ---------- Настройки ---------- */
+
+  const YEAR = 2026;          // год адвента
+  const MONTH = 12;           // месяц адвента (декабрь)
+  const STORAGE_KEY = 'valya-advent-2026';
+
+  const TINTS = ['rose', 'cream', 'dusty', 'sage', 'gold'];
+
+  const items = (Array.isArray(window.ADVENT_DATA) ? window.ADVENT_DATA : [])
+    .slice()
+    .sort((a, b) => a.day - b.day);
+
+  const byDay = new Map(items.map((it) => [it.day, it]));
+
+  /* ---------- Состояние ---------- */
+
+  let opened = loadOpened();   // Set<number>
+  let testMode = false;
+
+  const els = {
+    grid: document.getElementById('grid'),
+    toast: document.getElementById('toast'),
+    modal: document.getElementById('modal'),
+    modalCard: document.querySelector('.modal__card'),
+    modalPhoto: document.getElementById('modal-photo'),
+    modalCaption: document.getElementById('modal-caption'),
+    modalDay: document.getElementById('modal-day'),
+    modalTitle: document.getElementById('modal-title'),
+    modalGift: document.getElementById('modal-gift'),
+    testMode: document.getElementById('test-mode'),
+    resetBtn: document.getElementById('reset-progress'),
+    pageFooter: document.getElementById('page-footer')
+  };
+
+  /* ---------- Служебная панель (?test=1) ---------- */
+
+  /** Показывать ли панель проверки: только при наличии ?test=1 в адресе. */
+  function isTestPanelEnabled() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('test') === '1';
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /* ---------- localStorage ---------- */
+
+  function loadOpened() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.filter(Number.isFinite) : []);
+    } catch (err) {
+      return new Set();
+    }
+  }
+
+  function saveOpened() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...opened]));
+    } catch (err) {
+      /* приватный режим — просто игнорируем */
+    }
+  }
+
+  /* ---------- Дата ---------- */
+
+  /** Доступна ли ячейка с данным числом декабря. */
+  function isDayAvailable(day) {
+    if (testMode) return true;
+
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth() + 1;   // 1..12
+    const d = now.getDate();
+
+    if (y !== YEAR) return y > YEAR;
+    if (m !== MONTH) return m > MONTH;
+    return d >= day;
+  }
+
+  /* ---------- Ночное ограничение (00:00–04:59 для сегодняшнего дня) ---------- */
+
+  const NIGHT_END_HOUR = 5;            // до 05:00 утра (включительно 04:59) сегодняшний день закрыт
+  const NIGHT_TOAST = 'Ложись спать , Хрюндель! Откроешь с утра';
+
+  /** Текущее локальное время устройства попадает в «ночное» окно 00:00–04:59? */
+  function isNightNow() {
+    const hours = new Date().getHours();
+    return hours >= 0 && hours < NIGHT_END_HOUR;
+  }
+
+  /** Это ячейка сегодняшнего дня (число декабря совпадает с текущей датой)? */
+  function isToday(day) {
+    const now = new Date();
+    return now.getFullYear() === YEAR &&
+      now.getMonth() + 1 === MONTH &&
+      now.getDate() === day;
+  }
+
+  /**
+   * Заблокирована ли ячейка ночным ограничением:
+   * только сегодняшний день, только с 00:00 до 04:59 и только не в режиме проверки.
+   */
+  function isNightBlocked(day) {
+    if (testMode) return false;
+    return isToday(day) && isNightNow();
+  }
+
+  /* ---------- Фото: jpg → svg-заглушка → встроенный SVG ---------- */
+
+  function fallbackDataUri(day) {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#F8D7DA"/><stop offset="1" stop-color="#D8E2DC"/>' +
+      '</linearGradient></defs>' +
+      '<rect width="800" height="600" fill="url(#g)"/>' +
+      '<circle cx="400" cy="300" r="120" fill="#FFF8F0"/>' +
+      '<text x="400" y="330" font-family="Georgia, serif" font-size="96" font-weight="700" ' +
+      'fill="#4A3531" text-anchor="middle">' + day + '</text>' +
+      '<text x="400" y="520" font-family="Arial, sans-serif" font-size="28" ' +
+      'fill="#4A3531" text-anchor="middle" opacity="0.75">положите images/' + day + '.jpg</text>' +
+      '</svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  /** Устанавливает фото дня с каскадным фолбэком: .jpg → .svg → data-URI. */
+  function setPhotoSrc(img, day) {
+    img.dataset.attempt = '0';
+    img.onerror = function handleError() {
+      const step = Number(img.dataset.attempt || 0);
+      if (step === 0) {
+        img.dataset.attempt = '1';
+        img.src = 'images/' + day + '.svg';
+      } else if (step === 1) {
+        img.dataset.attempt = '2';
+        img.src = fallbackDataUri(day);
+      } else {
+        img.onerror = null;
+      }
+    };
+    img.src = 'images/' + day + '.jpg';
+  }
+
+  /* ---------- Фоновые «полароидные» фото: jpg → png → svg → data-URI ---------- */
+
+  const BG_FALLBACK = [
+    '#F8D7DA', '#D8E2DC', '#FFF8F0', '#F8D7DA',
+    '#F3DFA0', '#7A5C7E', '#F8D7DA', '#D8E2DC'
+  ];
+
+  /** Встроенная заглушка на случай, если нет даже SVG. */
+  function bgFallbackDataUri(index) {
+    const color = BG_FALLBACK[(index - 1) % BG_FALLBACK.length];
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">' +
+      '<rect width="600" height="600" fill="' + color + '"/>' +
+      '<text x="300" y="290" font-family="Georgia, serif" font-size="150" ' +
+      'fill="#4A3531" text-anchor="middle" opacity="0.85">&#9829;</text>' +
+      '<text x="300" y="400" font-family="Arial, sans-serif" font-size="24" ' +
+      'fill="#4A3531" text-anchor="middle" opacity="0.7">images/bg/' + index + '.jpg</text>' +
+      '</svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  /** Устанавливает фоновое фото с каскадом: .jpg → .png → .svg → data-URI. */
+  function setBgPhotoSrc(img, index) {
+    const chain = [
+      'images/bg/' + index + '.jpg',
+      'images/bg/' + index + '.png',
+      'images/bg/' + index + '.svg'
+    ];
+    let step = 0;
+    img.onerror = function handleError() {
+      step += 1;
+      if (step < chain.length) {
+        img.src = chain[step];
+      } else {
+        img.onerror = null;
+        img.src = bgFallbackDataUri(index);
+      }
+    };
+    img.src = chain[0];
+  }
+
+  /* ---------- Фоновые полароидные карточки ---------- */
+
+  // Карточки вылетают по очереди с обеих сторон экрана, чередуя направление:
+  // слева — снизу вверх (bgRise), справа — сверху вниз (bgFall).
+  // На телефонах (до 768px) карточки отключены полностью (см. style.css и initBgPhotos).
+  const BG_COUNT = 45;                // images/bg/1 … 45 (jpg → png → svg → data-URI)
+  const BG_MOBILE_MAX = 768;          // до этой ширины (вкл.) фон не работает
+  const BG_MAX = 6;                   // одновременно летающих карточек на ПК (карточки крупные, больше 6 нельзя)
+  const BG_SPAWN_MIN = 3000;          // минимальный интервал между вылетами, мс (3 с)
+  const BG_SPAWN_MAX = 3500;          // максимальный интервал между вылетами, мс (3.5 с)
+  const BG_FLIGHT_MIN = 24;           // длительность полёта, сек (все примерно равны,
+  const BG_FLIGHT_MAX = 26;           //  чтобы быстрая карточка не догоняла медленную)
+  const BG_EDGES = ['tape', 'heart'];
+
+  // Вертикальные «коридоры» (left в %): 3 полосы слева и 3 полосы справа от коробки.
+  // Коридор не используется в предыдущие 2 появления — так карточки никогда не
+  // слипаются в кучу, а каждая зона заполняется равномерно.
+  const BG_LEFT_CORRIDORS = [3, 11, 19];
+  const BG_RIGHT_CORRIDORS = [73, 81, 89];
+  const BG_CORRIDOR_JITTER = 1.5;     // крошечное случайное смещение внутри полосы, ±%
+  const BG_CORRIDOR_COOLDOWN = 2;     // столько последних коридоров игнорируются
+
+  const bgState = {
+    host: null,
+    active: [],        // { el, index }
+    timer: null,
+    nextSide: 0,       // строгое чередование сторон: 0 — лево, 1 — право
+    recent: [],        // последние BG_RECENT_HISTORY (15) вылетевших номеров
+    // Последние использованные коридоры отдельно для каждой стороны:
+    // left  — история полос слева (индексы 0..2),
+    // right — история полос справа (индексы 0..2).
+    left: [],
+    right: [],
+    reduced: false,
+    mobile: false
+  };
+
+  const rand = (min, max) => min + Math.random() * (max - min);
+
+  /** Медиа-запрос «телефон / маленький планшет»: до 768px включительно. */
+  function bgMobileQuery() {
+    return window.matchMedia('(max-width: ' + BG_MOBILE_MAX + 'px)');
+  }
+
+  /**
+   * Случайный номер картинки 1..BG_COUNT, который:
+   *  - не летит на экране прямо сейчас (bgState.active);
+   *  - не вылетал в последние BG_RECENT_HISTORY (15) раз (bgState.recent).
+   * Так на экране никогда не появится две одинаковые фотографии.
+   */
+  const BG_RECENT_HISTORY = 15;
+
+  function pickNextBgIndex() {
+    const busy = new Set();
+    for (let i = 0; i < bgState.active.length; i++) busy.add(bgState.active[i].index);
+    for (let i = 0; i < bgState.recent.length; i++) busy.add(bgState.recent[i]);
+
+    const free = [];
+    for (let n = 1; n <= BG_COUNT; n++) {
+      if (!busy.has(n)) free.push(n);
+    }
+
+    const index = free.length
+      ? free[Math.floor(Math.random() * free.length)]
+      : 1 + Math.floor(Math.random() * BG_COUNT);
+
+    bgState.recent.push(index);
+    if (bgState.recent.length > BG_RECENT_HISTORY) bgState.recent.shift();
+    return index;
+  }
+
+  /** Следующая сторона в строгом чередовании: 0 — лево, 1 — право. */
+  function nextBgSide() {
+    const side = bgState.nextSide;
+    bgState.nextSide = (bgState.nextSide + 1) % 2;
+    return side;
+  }
+
+  /**
+   * Выбирает полосу (коридор) на указанной стороне:
+   *  - не используется в предыдущие BG_CORRIDOR_COOLDOWN (2) появления
+   *    на этой же стороне;
+   *  - если свободных несколько — среди них приоритет тем, что дольше
+   *    простаивали (ротация), с небольшим шансом на случайный выбор.
+   *  Возвращает { side, corridor, left }, где corridor — индекс 0..2.
+   */
+  function pickBgCorridor(side) {
+    const corridors = side === 0 ? BG_LEFT_CORRIDORS : BG_RIGHT_CORRIDORS;
+    const history = side === 0 ? bgState.left : bgState.right;
+    const blocked = new Set(history.slice(-BG_CORRIDOR_COOLDOWN));
+
+    let candidates = corridors
+      .map((left, idx) => ({ idx, left }))
+      .filter((c) => !blocked.has(c.idx));
+
+    // На всякий случай (если история длиннее, чем полос) — сбрасываем cooldown.
+    if (!candidates.length) candidates = corridors.map((left, idx) => ({ idx, left }));
+
+    let pick;
+    if (candidates.length === 1) {
+      pick = candidates[0];
+    } else {
+      // Ротация: среди свободных берём тот, что использовался давнее всего.
+      const lastUse = (idx) => history.lastIndexOf(idx); // -1, если ещё не был
+      let oldest = Infinity;
+      candidates.forEach((c) => { oldest = Math.min(oldest, lastUse(c.idx)); });
+      const oldestCandidates = candidates.filter((c) => lastUse(c.idx) === oldest);
+      // Небольшой разброс: 70% — самый «давний», 30% — случайный свободный.
+      pick = (Math.random() < 0.3)
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : oldestCandidates[Math.floor(Math.random() * oldestCandidates.length)];
+    }
+
+    history.push(pick.idx);
+    // Держим историю короткой (Cooldown + 2), чтобы она не росла бесконечно.
+    if (history.length > BG_CORRIDOR_COOLDOWN + 2) history.shift();
+
+    return { side: side, corridor: pick.idx, left: pick.left };
+  }
+
+  /** Создаёт карточку с полароидной рамкой и декором сверху. */
+  function createBgPhoto(index, edge) {
+    const card = document.createElement('figure');
+    card.className = 'bg-photo';
+
+    const inner = document.createElement('div');
+    inner.className = 'bg-photo__inner';
+
+    const img = document.createElement('img');
+    img.className = 'bg-photo__img';
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.draggable = false;
+    setBgPhotoSrc(img, index);
+
+    inner.appendChild(img);
+
+    const deco = document.createElement('span');
+    deco.className = 'bg-photo__deco bg-photo__deco--' + edge;
+    deco.setAttribute('aria-hidden', 'true');
+    if (edge === 'heart') deco.textContent = '❤';
+    inner.appendChild(deco);
+
+    card.appendChild(inner);
+    return card;
+  }
+
+  /** Выпускает одну карточку с края экрана.
+   *  Направление определяется стороной в строгом чередовании:
+   *    side 0 (лево)  → bgRise: карточка выплывает снизу и уходит вверх;
+   *    side 1 (право) → bgFall: карточка выплывает сверху и уходит вниз.
+   *  opts: { side: 0 — лево, 1 — право (если не задано — из строгой очереди),
+   *          flight: длительность полёта в секундах (если не задано — 24–26 с) } */
+  function spawnBgPhoto(opts) {
+    const host = bgState.host;
+    if (!host || bgState.reduced || bgState.mobile) return null;
+    if (bgState.active.length >= BG_MAX) return null;
+
+    const o = opts || {};
+    const index = pickNextBgIndex();
+    const edge = BG_EDGES[Math.floor(Math.random() * BG_EDGES.length)];
+    const flight = Number(o.flight) || rand(BG_FLIGHT_MIN, BG_FLIGHT_MAX);
+    const duration = Math.min(BG_FLIGHT_MAX, Math.max(BG_FLIGHT_MIN, flight));
+    const swayDuration = rand(4.2, 7.5);
+
+    const card = createBgPhoto(index, edge);
+
+    // Горизонталь: строгое чередование сторон (лево / право) + «коридор»
+    // на выбранной стороне, не использованный в предыдущие 2 появления.
+    const side = (o.side === 0 || o.side === 1) ? o.side : nextBgSide();
+    const slot = pickBgCorridor(side);
+    const left = slot.left + rand(-BG_CORRIDOR_JITTER, BG_CORRIDOR_JITTER);
+
+    card.style.left = left.toFixed(2) + '%';
+    // Для правой стороны translate: -100% компенсирует ширину карточки,
+    // чтобы она была видна целиком (коридоры 73–89% — у правого края).
+    card.classList.add('bg-photo--' + (side === 0 ? 'l' : 'r'));
+
+    // Направление полёта зеркально стороне:
+    //   лево (side 0)  → снизу вверх (bgRise),
+    //   право (side 1) → сверху вниз (bgFall).
+    const down = side === 1;
+    if (down) card.classList.add('bg-photo--down');
+
+    card.style.setProperty('--rot', rand(-12, 12).toFixed(2) + 'deg');
+    card.style.setProperty('--sway-a', rand(1.6, 3.4).toFixed(2) + 'deg');
+    card.style.setProperty('--sway-b', (-rand(1.2, 2.8)).toFixed(2) + 'deg');
+    card.style.setProperty('--sway-dur', swayDuration.toFixed(2) + 's');
+    card.style.setProperty('--dur', duration.toFixed(2) + 's');
+
+    // Никаких отрицательных задержек: карточка стартует ровно с края экрана
+    // (за пределами видимости) и именно выплывает из-за него.
+    host.appendChild(card);
+
+    const entry = { el: card, index: index, side: side };
+    bgState.active.push(entry);
+
+    card.addEventListener('animationend', (e) => {
+      const flightName = down ? 'bgFall' : 'bgRise';
+      if (e.target !== card || e.animationName !== flightName) return;
+      removeBgPhoto(entry);
+    });
+
+    return entry;
+  }
+
+  /** Удаляет карточку из DOM и из списка активных. */
+  function removeBgPhoto(entry) {
+    const i = bgState.active.indexOf(entry);
+    if (i !== -1) bgState.active.splice(i, 1);
+    if (entry.el && entry.el.parentNode) entry.el.parentNode.removeChild(entry.el);
+  }
+
+  /** Планирует следующий вылет через паузу BG_SPAWN_MIN–BG_SPAWN_MAX (4.5 с). */
+  function scheduleBgSpawn() {
+    clearTimeout(bgState.timer);
+    if (bgState.reduced || bgState.mobile) return;
+    bgState.timer = setTimeout(() => {
+      if (bgState.reduced || bgState.mobile) return;
+      spawnBgPhoto();
+      scheduleBgSpawn();
+    }, Math.round(rand(BG_SPAWN_MIN, BG_SPAWN_MAX)));
+  }
+
+  /** Останавливает спавнер и убирает все карточки (например, при сужении окна). */
+  function stopBgPhotos() {
+    clearTimeout(bgState.timer);
+    bgState.timer = null;
+    while (bgState.active.length) removeBgPhoto(bgState.active[0]);
+    // Сбрасываем очередь, чтобы после возврата на ПК стартовая пачка снова
+    // была симметричной: 3 слева, 3 справа.
+    bgState.nextSide = 0;
+    bgState.recent = [];
+    bgState.left = [];
+    bgState.right = [];
+  }
+
+  function initBgPhotos() {
+    const host = document.getElementById('bg-photos');
+    if (!host) return;
+
+    bgState.host = host;
+    bgState.reduced = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    const mq = bgMobileQuery();
+
+    // Запуск/остановка при переходе через границу 768px в обе стороны.
+    const sync = () => {
+      bgState.mobile = mq.matches;
+      if (bgState.mobile || bgState.reduced) {
+        stopBgPhotos();
+        if (bgState.mobile) host.setAttribute('data-off', '');
+      } else {
+        host.removeAttribute('data-off');
+        if (!bgState.timer && !bgState.active.length) startBgPhotos();
+      }
+    };
+
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+    else if (mq.addListener) mq.addListener(sync);
+
+    sync();
+  }
+
+  /** Запуск фонового спавнера (только ПК, ширина > 768px). */
+  function startBgPhotos() {
+    if (bgState.reduced || bgState.mobile) return;
+    const host = bgState.host;
+    if (!host) return;
+
+    bgState.nextSide = 0;
+    bgState.recent = [];
+    bgState.left = [];
+    bgState.right = [];
+
+    // Первая карточка выплывает сразу при открытии (со стороны левой колонки,
+    // снизу вверх), экран на момент загрузки чистый — никаких карточек,
+    // «зависших» посреди экрана через отрицательную задержку.
+    spawnBgPhoto({ side: 0 });
+
+    // Далее — каждые 3–3.5 с, стороны и направления строго чередуются:
+    // лево → bgRise (снизу вверх), право → bgFall (сверху вниз).
+    scheduleBgSpawn();
+  }
+
+  /* ---------- Рендер сетки ---------- */
+
+  /* ---------- PNG-стикеры с собачками (images/stickers/20.png … 31.png) ----------
+     Стикер вклеивается в нижнюю правую часть ячейки (≈62% её размера, не больше
+     115px; на высоких узких ячейках — до 130px по высоте и по центру).
+     Лёгкий случайный наклон, мягкая тень по контуру и цветокоррекция под
+     палитру коробки (см. .cell__sticker-wrap / .cell__sticker).
+     Цифра дня — в левом верхнем углу, снежинка — в правом верхнем,
+     поэтому цифра и стикер идут по диагонали и никогда не пересекаются.
+     Наклон детерминирован по числу дня, чтобы не «дёргался» при перерисовке.
+     ------------------------------------------------------------ */
+
+  /** Псевдослучайное число 0..1 по числу дня — стабильный «случайный» наклон. */
+  function stickerSeed(day) {
+    const x = Math.sin(day * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  /** Наклон стикера от -7deg до +7deg, округлённый до 0.1deg. */
+  function stickerTilt(day) {
+    return Math.round((stickerSeed(day) * 14 - 7) * 10) / 10;
+  }
+
+  /** HTML стикера дня. Если файла ещё нет — onerror прячет картинку. */
+  function stickerHtml(day) {
+    return (
+      '<span class="cell__sticker-wrap" aria-hidden="true">' +
+        '<img class="cell__sticker" alt="" decoding="async" loading="lazy"' +
+        ' src="images/stickers/' + day + '.png"' +
+        ' style="--sticker-rot:' + stickerTilt(day) + 'deg"' +
+        ' onerror="this.style.display=\'none\'">' +
+      '</span>'
+    );
+  }
+
+  function renderGrid() {
+    if (!els.grid) return;
+    const frag = document.createDocumentFragment();
+
+    items.forEach((item) => {
+      const tint = TINTS.includes(item.tint) ? item.tint : 'cream';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell cell--' + tint;
+      btn.dataset.day = String(item.day);
+      btn.dataset.span = item.span || 'single';
+      btn.setAttribute('aria-label', 'Коробочка за ' + item.day + ' декабря');
+      btn.title = item.day + ' декабря';
+
+      const isBig = item.span === 'big';
+
+      btn.innerHTML =
+        '<img class="cell__thumb" alt="" aria-hidden="true" decoding="async">' +
+        stickerHtml(item.day) +
+        '<span class="cell__glint" aria-hidden="true"></span>' +
+        '<span class="cell__snow" aria-hidden="true">❄</span>' +
+        (isBig ? '<span class="cell__snow cell__snow--alt" aria-hidden="true">✦</span>' : '') +
+        '<span class="cell__day">' + item.day + '</span>' +
+        (isBig ? '<span class="cell__ny">С Новым годом!</span>' : '') +
+        '<span class="cell__check" aria-hidden="true">✓</span>' +
+        '<span class="cell__flap" aria-hidden="true"></span>';
+
+      frag.appendChild(btn);
+    });
+
+    els.grid.innerHTML = '';
+    els.grid.appendChild(frag);
+  }
+
+  function getCell(day) {
+    return els.grid ? els.grid.querySelector('.cell[data-day="' + day + '"]') : null;
+  }
+
+  /* ---------- Визуальные состояния ---------- */
+
+  function markCellOpened(day) {
+    const cell = getCell(day);
+    if (!cell || cell.classList.contains('cell--opened')) return;
+    cell.classList.add('cell--opened');
+    cell.classList.remove('cell--locked');
+    const thumb = cell.querySelector('.cell__thumb');
+    if (thumb) setPhotoSrc(thumb, day);
+  }
+
+  function refreshLocks() {
+    if (!els.grid) return;
+    els.grid.querySelectorAll('.cell').forEach((cell) => {
+      const day = Number(cell.dataset.day);
+      const isOpen = opened.has(day);
+      const locked = !isOpen && !isDayAvailable(day);
+      const nightLocked = !isOpen && !locked && isNightBlocked(day);
+      cell.classList.toggle('cell--locked', locked);
+      cell.setAttribute(
+        'aria-label',
+        (isOpen ? 'Открыть снова коробочку за '
+          : locked ? 'Коробочка за '
+          : nightLocked ? 'Коробочка за '
+          : 'Открыть коробочку за ') +
+          day + ' декабря'
+      );
+    });
+  }
+
+  /* ---------- Тост ---------- */
+
+  let toastTimer = null;
+
+  function showToast(message) {
+    if (!els.toast) return;
+    els.toast.textContent = message;
+    els.toast.classList.add('toast--show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('toast--show'), 3400);
+  }
+
+  /* ---------- Дрожание ---------- */
+
+  function shake(cell) {
+    cell.classList.remove('cell--shake');
+    // перезапуск анимации
+    void cell.offsetWidth;
+    cell.classList.add('cell--shake');
+    setTimeout(() => cell.classList.remove('cell--shake'), 560);
+  }
+
+  /* ---------- Открытие дня ---------- */
+
+  function openDay(day) {
+    const item = byDay.get(day);
+    const cell = getCell(day);
+    if (!item || !cell) return;
+
+    if (!opened.has(day)) {
+      opened.add(day);
+      saveOpened();
+
+      // «Створка» открывается, затем проявляется миниатюра и галочка,
+      // а модалка всплывает чуть позже — как только крышка пошла вверх.
+      cell.classList.add('cell--opening');
+      setTimeout(() => {
+        cell.classList.remove('cell--opening');
+        markCellOpened(day);
+        refreshLocks();
+      }, 420);
+
+      setTimeout(() => showModal(item), 240);
+    } else {
+      showModal(item);
+    }
+  }
+
+
+  /* ---------- Модальное окно ---------- */
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderGift(item) {
+    const g = item.gift || {};
+    els.modalGift.innerHTML = '';
+
+    if (g.type === 'certificate') {
+      const cert = document.createElement('div');
+      cert.className = 'cert';
+      cert.innerHTML =
+        '<div class="cert__inner">' +
+          '<p class="cert__eyebrow">Подарочный сертификат для Вали</p>' +
+          '<h3 class="cert__title">' + esc(item.title || '') + '</h3>' +
+          '<div class="cert__ornament" aria-hidden="true">✦</div>' +
+          '<p class="cert__text">' + esc(g.text || '') + '</p>' +
+          (g.code ? '<p class="cert__code">' + esc(g.code) + '</p>' : '') +
+          '<button type="button" class="cert__btn">' +
+            esc(g.buttonLabel || 'Забрать подарок') +
+          '</button>' +
+        '</div>';
+      els.modalGift.appendChild(cert);
+
+      const btn = cert.querySelector('.cert__btn');
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const r = btn.getBoundingClientRect();
+        confetti.burst(r.left + r.width / 2, r.top + r.height / 2, 120);
+        setTimeout(() => {
+          confetti.burst(window.innerWidth / 2, window.innerHeight * 0.3, 90);
+        }, 180);
+        btn.disabled = true;
+        btn.textContent = 'Подарок твой ✨';
+      });
+      return;
+    }
+
+    // type: 'text' — открытка-поздравление
+    const letter = document.createElement('div');
+    letter.className = 'letter';
+    letter.innerHTML =
+      '<span class="letter__flake" aria-hidden="true">❄</span>' +
+      '<p class="letter__text">' + esc(g.text || '') + '</p>' +
+      (g.sign ? '<p class="letter__sign">' + esc(g.sign) + '</p>' : '');
+    els.modalGift.appendChild(letter);
+  }
+
+  let lastFocused = null;
+
+  function showModal(item) {
+    if (!els.modal) return;
+    lastFocused = document.activeElement;
+
+    els.modalTitle.textContent = item.title || '';
+    els.modalDay.textContent = 'День ' + item.day + ' · ' + item.day + ' декабря';
+    els.modalCaption.textContent = item.caption || '';
+    els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
+    setPhotoSrc(els.modalPhoto, item.day);
+    renderGift(item);
+
+    els.modal.hidden = false;
+    document.body.classList.add('no-scroll');
+    els.modalCard.scrollTop = 0;
+
+    // двойной rAF — чтобы переход сработал после снятия hidden
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        els.modal.classList.add('modal--open');
+        try { els.modalCard.focus({ preventScroll: true }); } catch (err) { /* нет поддержки */ }
+      });
+    });
+  }
+
+  function closeModal() {
+    if (!els.modal || els.modal.hidden) return;
+    els.modal.classList.remove('modal--open');
+    document.body.classList.remove('no-scroll');
+    setTimeout(() => {
+      els.modal.hidden = true;
+      if (lastFocused && typeof lastFocused.focus === 'function') {
+        try { lastFocused.focus({ preventScroll: true }); } catch (err) { /* нет поддержки */ }
+      }
+    }, 320);
+  }
+
+  /* ---------- Конфетти ---------- */
+
+  const confetti = (() => {
+    const canvas = document.getElementById('confetti-canvas');
+    if (!canvas) return { burst() {} };
+    const ctx = canvas.getContext('2d');
+    const COLORS = ['#F8D7DA', '#E5989B', '#D4AF37', '#FFF8F0', '#D8E2DC', '#F3DFA0', '#E7C86A'];
+
+    let w = 0;
+    let h = 0;
+    let particles = [];
+    let rafId = null;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function spawn(x, y, count) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 9;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 4,
+          w: 5 + Math.random() * 8,
+          h: 3 + Math.random() * 6,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.35,
+          color: COLORS[(Math.random() * COLORS.length) | 0],
+          life: 1,
+          decay: 0.006 + Math.random() * 0.007,
+          round: Math.random() < 0.3
+        });
+      }
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vy += 0.16;          // гравитация
+        p.vx *= 0.995;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vr;
+        p.life -= p.decay;
+
+        if (p.life <= 0 || p.y > h + 40) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        if (p.round) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.w * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
+      }
+
+      if (particles.length > 0) {
+        rafId = requestAnimationFrame(frame);
+      } else {
+        rafId = null;
+        ctx.clearRect(0, 0, w, h);
+      }
+    }
+
+    function burst(x, y, count = 90) {
+      spawn(x, y, count);
+      if (rafId == null) rafId = requestAnimationFrame(frame);
+    }
+
+    return { burst };
+  })();
+
+
+  /* ---------- Падающий снег на canvas ---------- */
+
+  function initSnow() {
+    const canvas = document.getElementById('snow-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    let w = 0;
+    let h = 0;
+    let flakes = [];
+
+    const reduced = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function makeFlake(initial) {
+      return {
+        x: Math.random() * w,
+        y: initial ? Math.random() * h : -12,
+        r: 1 + Math.random() * 2.6,
+        s: 0.3 + Math.random() * 0.9,
+        drift: (Math.random() - 0.5) * 0.5,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.35 + Math.random() * 0.5
+      };
+    }
+
+    function spawnAll() {
+      const density = reduced ? 40000 : 13000;
+      const count = Math.max(30, Math.min(160, Math.round((w * h) / density)));
+      flakes = new Array(count).fill(0).map(() => makeFlake(true));
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      spawnAll();
+    }
+
+    let t = 0;
+
+    function frame() {
+      t += 0.016;
+      ctx.clearRect(0, 0, w, h);
+
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.s;
+        f.x += f.drift + Math.sin(t + f.phase) * 0.35;
+
+        if (f.y > h + 10) {
+          flakes[i] = makeFlake(false);
+        } else if (f.x < -12) {
+          f.x = w + 10;
+        } else if (f.x > w + 12) {
+          f.x = -10;
+        } else {
+          ctx.beginPath();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = '#ffffff';
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // мягкое «свечение» крупных снежинок
+          if (f.r > 2.4) {
+            ctx.globalAlpha = f.alpha * 0.35;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Живая 3D-физика коробки ----------
+     ------------------------------------------------------------
+     Вся анимация — на GPU: меняются только CSS-переменные
+     (transform/opacity внутри них), которые читает style.css.
+
+     Коробка (gift-box):
+       • ПК: mousemove по странице → rotateX/rotateY ±3.5deg
+       • iPhone: touchmove → наклон ±2.5deg, touchend → плавный возврат
+       • Инерция: lerp внутри requestAnimationFrame («бархатное» движение)
+
+     Ячейки (cell):
+       • ПК: обработчиков мыши на отдельных ячейках нет — при наведении
+             работает только спокойный CSS-эффект (.cell:hover в style.css:
+             золотистое свечение рамки и мягкая тень, без изменения геометрии)
+       • iPhone: touchstart/touchmove → .cell--press (scale .96, золотое
+             свечение) + 3–5 искорок в точке касания (всплывают и тают)
+
+     Производительность:
+       • Слушатели всего лишь пишут числа в объект состояния — DOM
+         обновляется один раз за кадр в rAF, только когда есть изменения.
+       • touch-слушатели: passive: true → вертикальный скролл страницы
+         на iPhone не блокируется.
+     ------------------------------------------------------------ */
+
+  function initBoxPhysics() {
+    const stage = document.getElementById('gift-box-stage');
+    const box = document.getElementById('gift-box');
+    const shadow = stage ? stage.querySelector('.gift-box__shadow') : null;
+    if (!stage || !box || !els.grid) return;
+
+    const reduceMotion = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduceMotion) return;                      // уважаем настройку ОС
+
+    const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+    const lerp = (from, to, t) => from + (to - from) * t;
+
+    /* --- Состояние коробки --- */
+
+    const boxConfig = {
+      maxDeg: 3.5,          // ПК: ±3.5°
+      maxDegTouch: 2.5,     // iPhone: ±2.5°
+      maxShift: 7,          // макс. сдвиг коробки, px (добавляет объёма)
+      shadowShift: 16,      // макс. сдвиг тени в противоположную сторону, px
+      shadowScale: 0.06,    // лёгкое «дыхание» тени
+      lerp: 0.085,          // инерция: чем меньше — тем «бархатнее»
+      epsRot: 0.002,        // порог остановки (deg)
+      epsShift: 0.05
+    };
+
+    // Целевые значения (их пишут слушатели событий)
+    const target = { rx: 0, ry: 0, x: 0, y: 0 };
+    // Текущие сглаженные значения (их догоняет lerp)
+    const current = { rx: 0, ry: 0, x: 0, y: 0 };
+
+    let rafId = null;
+
+    function isTouchDevice() {
+      return !!(window.matchMedia && window.matchMedia('(hover: none)').matches) ||
+        ('ontouchstart' in window && !window.matchMedia('(hover: hover)').matches);
+    }
+
+    /** ПК: вся коробка мягко поворачивается за курсором по странице. */
+    function onPageMouseMove(e) {
+      if (isTouchDevice()) return;
+      const w = window.innerWidth || 1;
+      const h = window.innerHeight || 1;
+      // −1…1 по обеим осям относительно центра экрана
+      const px = clamp((e.clientX / w) * 2 - 1, -1, 1);
+      const py = clamp((e.clientY / h) * 2 - 1, -1, 1);
+
+      const max = boxConfig.maxDeg;                // ±3.5°
+      // Курсор справа → коробка поворачивается «к» нему (rotateY+)
+      target.ry = px * max;
+      target.rx = -py * max * 0.78;
+      // Крошечный сдвиг в сторону наклона — добавляет объёма
+      target.x = px * boxConfig.maxShift;
+      target.y = py * boxConfig.maxShift * 0.6;
+      startBoxLoop();
+    }
+
+    /** ПК: курсор ушёл из окна — коробка возвращается в центр. */
+    function onPageMouseLeave() {
+      target.rx = 0;
+      target.ry = 0;
+      target.x = 0;
+      target.y = 0;
+      startBoxLoop();
+    }
+
+    /** iPhone: при проведении пальцем коробка мягко наклоняется (±2.5°). */
+    function onPageTouchMove(e) {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      const w = window.innerWidth || 1;
+      const h = window.innerHeight || 1;
+      const px = clamp((t.clientX / w) * 2 - 1, -1, 1);
+      const py = clamp((t.clientY / h) * 2 - 1, -1, 1);
+
+      const max = boxConfig.maxDegTouch;           // ±2.5°
+      target.ry = px * max;
+      target.rx = -py * max * 0.75;
+      target.x = px * (boxConfig.maxShift * 0.7);
+      target.y = py * (boxConfig.maxShift * 0.45);
+      startBoxLoop();
+    }
+
+    /** iPhone: палец отпущен — плавный возврат коробки в центр. */
+    function onPageTouchEnd() {
+      target.rx = 0;
+      target.ry = 0;
+      target.x = 0;
+      target.y = 0;
+      startBoxLoop();
+    }
+
+    /** Один кадр «бархатной» инерции коробки. */
+    function tickBox() {
+      rafId = null;
+
+      current.rx = lerp(current.rx, target.rx, boxConfig.lerp);
+      current.ry = lerp(current.ry, target.ry, boxConfig.lerp);
+      current.x = lerp(current.x, target.x, boxConfig.lerp);
+      current.y = lerp(current.y, target.y, boxConfig.lerp);
+
+      // Применяем CSS-переменные (transform коробки читает стиль)
+      box.style.setProperty('--box-rx', current.rx.toFixed(3) + 'deg');
+      box.style.setProperty('--box-ry', current.ry.toFixed(3) + 'deg');
+      box.style.setProperty('--box-x', current.x.toFixed(2) + 'px');
+      box.style.setProperty('--box-y', current.y.toFixed(2) + 'px');
+
+      // Тень плавно смещается в ПРОТИВОПОЛОЖНУЮ наклону сторону:
+      // чем сильнее наклон вправо (ry+), тем левее «уходит» тень.
+      if (shadow) {
+        const shX = -current.ry / boxConfig.maxDeg * boxConfig.shadowShift;
+        const shY = -current.rx / boxConfig.maxDeg * boxConfig.shadowShift * 0.55;
+        const tilt = Math.sqrt(current.rx * current.rx + current.ry * current.ry) /
+          boxConfig.maxDeg;                        // 0…~1.3
+        const shS = 1 + clamp(tilt, 0, 1) * boxConfig.shadowScale;
+        const shO = 0.65 - clamp(tilt, 0, 1) * 0.14;
+        shadow.style.setProperty('--sh-x', shX.toFixed(2) + 'px');
+        shadow.style.setProperty('--sh-y', shY.toFixed(2) + 'px');
+        shadow.style.setProperty('--sh-s', shS.toFixed(3));
+        shadow.style.setProperty('--sh-o', shO.toFixed(3));
+      }
+
+      const done =
+        Math.abs(current.rx - target.rx) < boxConfig.epsRot &&
+        Math.abs(current.ry - target.ry) < boxConfig.epsRot &&
+        Math.abs(current.x - target.x) < boxConfig.epsShift &&
+        Math.abs(current.y - target.y) < boxConfig.epsShift;
+
+      if (!done) {
+        rafId = requestAnimationFrame(tickBox);
+      } else {
+        // Догоняем цель точно, чтобы не осталось «хвоста»
+        current.rx = target.rx;
+        current.ry = target.ry;
+        current.x = target.x;
+        current.y = target.y;
+        box.style.setProperty('--box-rx', current.rx.toFixed(3) + 'deg');
+        box.style.setProperty('--box-ry', current.ry.toFixed(3) + 'deg');
+        box.style.setProperty('--box-x', current.x.toFixed(2) + 'px');
+        box.style.setProperty('--box-y', current.y.toFixed(2) + 'px');
+      }
+    }
+
+    function startBoxLoop() {
+      if (rafId == null) rafId = requestAnimationFrame(tickBox);
+    }
+
+    /* --- Коробка: слушатели --- */
+
+    window.addEventListener('mousemove', onPageMouseMove, { passive: true });
+    document.addEventListener('mouseleave', onPageMouseLeave);
+    window.addEventListener('blur', onPageMouseLeave);
+    window.addEventListener('touchmove', onPageTouchMove, { passive: true });
+    window.addEventListener('touchend', onPageTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onPageTouchEnd, { passive: true });
+
+    /** Однократная привязка точечных обработчиков к ячейке. */
+    function bindCell(cell) {
+      if (cell.__fxBound) return;
+      cell.__fxBound = true;
+      // ПК: обработчиков мыши на ячейках нет — при наведении работает
+      // только простой CSS-эффект (.cell:hover без изменения геометрии).
+      cell.addEventListener('touchstart', onCellTouchStart, { passive: true });
+      cell.addEventListener('touchmove', onCellTouchMove, { passive: true });
+      cell.addEventListener('touchend', onCellTouchEnd, { passive: true });
+      cell.addEventListener('touchcancel', onCellTouchEnd, { passive: true });
+    }
+
+    /* --- Ячейки: iPhone (тач) — пружинка + искорки --- */
+
+    const SPARKS_MAX = 5;           // 3–5 искорок
+    const SPARK_LIFE = 900;         // мс до удаления узла из DOM
+
+    /** Слой искорок внутри ячейки (создаётся лениво, один раз). */
+    function getSparksLayer(cell) {
+      let layer = cell.querySelector('.cell__sparks');
+      if (!layer) {
+        layer = document.createElement('span');
+        layer.className = 'cell__sparks';
+        layer.setAttribute('aria-hidden', 'true');
+        cell.appendChild(layer);
+      }
+      return layer;
+    }
+
+    /** Крошечные пастельно-золотистые искорки в точке касания. */
+    function spawnSparks(cell, clientX, clientY) {
+      const r = cell.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+
+      const layer = getSparksLayer(cell);
+      const x = clamp(clientX - r.left, 0, r.width);
+      const y = clamp(clientY - r.top, 0, r.height);
+
+      const count = 3 + Math.floor(Math.random() * (SPARKS_MAX - 2)); // 3..5
+      for (let i = 0; i < count; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'cell__spark';
+
+        // Случайный разлёт вокруг точки касания
+        const spread = 10 + Math.random() * 22;            // ±px по X
+        const rise = 26 + Math.random() * 26;              // высота всплытия, px
+        const size = 5 + Math.random() * 5;                // 5–10px
+        const delay = Math.random() * 0.12;                // лёгкий разброс
+        const dur = 0.7 + Math.random() * 0.35;
+
+        spark.style.setProperty('--sx', (x + (Math.random() - 0.5) * 6).toFixed(1) + 'px');
+        spark.style.setProperty('--sy', (y + (Math.random() - 0.5) * 6).toFixed(1) + 'px');
+        spark.style.setProperty('--ss', size.toFixed(1) + 'px');
+        spark.style.setProperty('--sdx', ((Math.random() - 0.5) * 2 * spread).toFixed(1) + 'px');
+        spark.style.setProperty('--sdy', (-rise).toFixed(1) + 'px');
+        spark.style.setProperty('--sr', Math.round(Math.random() * 90) + 'deg');
+        spark.style.setProperty('--sd', dur.toFixed(2) + 's');
+        spark.style.setProperty('--sl', delay.toFixed(2) + 's');
+
+        layer.appendChild(spark);
+        setTimeout(() => {
+          if (spark.parentNode) spark.parentNode.removeChild(spark);
+        }, SPARK_LIFE + delay * 1000);
+      }
+    }
+
+    /** Снимает «нажатое» состояние с ячейки. */
+    let pressedCell = null;
+    function releasePressedCell() {
+      if (pressedCell) {
+        pressedCell.classList.remove('cell--press');
+        pressedCell = null;
+      }
+    }
+
+    function pressCell(cell) {
+      if (pressedCell === cell) return;
+      releasePressedCell();
+      pressedCell = cell;
+      cell.classList.add('cell--press');
+    }
+
+    function onCellTouchStart(e) {
+      const cell = e.currentTarget;
+      const t = e.touches && e.touches[0];
+      pressCell(cell);
+      if (t) spawnSparks(cell, t.clientX, t.clientY);
+    }
+
+    function onCellTouchMove(e) {
+      const cell = e.currentTarget;
+      const t = e.touches && e.touches[0];
+      if (!t || e.touches.length !== 1) return;
+
+      // Палец ушёл на другую ячейку — переносим «пружинку» и искорки
+      const under = document.elementFromPoint(t.clientX, t.clientY);
+      const next = under ? under.closest('.cell') : null;
+      if (next && next !== cell) {
+        releasePressedCell();
+        pressCell(next);
+        spawnSparks(next, t.clientX, t.clientY);
+        return;
+      }
+      // Изредка «роняем» искорки при скольжении по той же ячейке
+      if (Math.random() < 0.12) spawnSparks(cell, t.clientX, t.clientY);
+    }
+
+    function onCellTouchEnd() {
+      releasePressedCell();
+    }
+
+    /* --- Ячейки: привязываем тач-обработчики один раз ко всем 12 ячейкам ---
+       (сетка создаётся один раз в renderGrid(), поэтому mouseover-делегирование
+       для перепривязки обработчиков не нужно) */
+
+    els.grid.querySelectorAll('.cell').forEach(bindCell);
+
+    // При скролле/ресайзе отпускаем «пружинку» (вертикальный скролл не трогаем)
+    window.addEventListener('scroll', releasePressedCell, { passive: true });
+    window.addEventListener('resize', releasePressedCell, { passive: true });
+  }
+
+  /* ---------- Интерактивная стопка полароидных фото (только ≤ 768px) ---------- */
+
+  const STACK_MOBILE_MAX = 768;
+  const STACK_SIZE = 3;
+
+  const stackState = {
+    pile: null,
+    section: null,
+    cards: [],          // карточки в порядке стопки: [0] — верхняя
+    recent: [],         // последние выбранные номера (без повторов подряд)
+    busy: false,
+    mobile: false,
+    reduced: false
+  };
+
+  /** Случайный номер фото 1..BG_COUNT, не совпадающий с показанными сейчас
+   *  и с последними выбранными (без повторов подряд). */
+  function pickStackIndex() {
+    const busy = new Set(stackState.recent);
+    for (let i = 0; i < stackState.cards.length; i++) {
+      const c = stackState.cards[i];
+      if (c && c.dataset.index) busy.add(Number(c.dataset.index));
+    }
+    const free = [];
+    for (let n = 1; n <= BG_COUNT; n++) {
+      if (!busy.has(n)) free.push(n);
+    }
+    const index = free.length
+      ? free[Math.floor(Math.random() * free.length)]
+      : 1 + Math.floor(Math.random() * BG_COUNT);
+
+    stackState.recent.push(index);
+    if (stackState.recent.length > STACK_SIZE) stackState.recent.shift();
+    return index;
+  }
+
+  /** Создаёт одну полароидную карточку стопки. */
+  function createStackCard(index) {
+    const card = document.createElement('figure');
+    card.className = 'photo-stack__card';
+    card.dataset.index = String(index);
+
+    const img = document.createElement('img');
+    img.className = 'photo-stack__img';
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    setBgPhotoSrc(img, index);
+
+    card.appendChild(img);
+    return card;
+  }
+
+  /** Расставляет карточки по позициям стопки (0 — верхняя). */
+  function applyStackPositions() {
+    stackState.cards.forEach((card, i) => {
+      if (card) card.dataset.pos = String(i);
+    });
+  }
+
+  /** Смахивает верхнюю карточку и подкладывает снизу новую. */
+  function flipStack(direction) {
+    if (stackState.busy) return;
+    const top = stackState.cards[0];
+    if (!top) return;
+    stackState.busy = true;
+
+    const dir = direction === 'left' ? -1 : 1;
+
+    // Верхняя карточка улетает вбок и исчезает
+    top.classList.add('photo-stack__card--fly');
+    top.style.transform =
+      'translate(-50%, -50%) translateX(' + (dir * 260) + 'px) ' +
+      'translateY(-18px) rotate(' + (dir * 22) + 'deg) scale(.96)';
+    top.style.opacity = '0';
+
+    stackState.cards.shift();
+
+    // Нижние карточки сдвигаются вверх, снизу подкладывается новая
+    const next = createStackCard(pickStackIndex());
+    next.dataset.pos = String(STACK_SIZE);
+    next.classList.add('photo-stack__card--enter');
+    stackState.pile.appendChild(next);
+    stackState.cards.push(next);
+
+    // Фиксируем стартовое состояние новой карточки, затем плавно
+    // поднимаем её на позицию под стопкой и сдвигаем остальные вверх
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        next.classList.remove('photo-stack__card--enter');
+        applyStackPositions();
+      });
+    });
+
+    // Убираем улетевшую карточку из DOM и разрешаем следующий свайп
+    setTimeout(() => {
+      if (top.parentNode) top.parentNode.removeChild(top);
+      stackState.busy = false;
+    }, 600);
+  }
+
+  function initPhotoStack() {
+    const section = document.getElementById('photo-stack');
+    const pile = document.getElementById('photo-stack-pile');
+    if (!section || !pile) return;
+
+    stackState.section = section;
+    stackState.pile = pile;
+
+    const mq = window.matchMedia('(max-width: ' + STACK_MOBILE_MAX + 'px)');
+    stackState.reduced = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // Строим стопку из 3 карточек (один раз). Карточки наклонены
+    // (см. .photo-stack__card[data-pos] в style.css), фото берутся из
+    // images/bg/1..BG_COUNT через setBgPhotoSrc без повторов подряд.
+    if (!stackState.cards.length) {
+      for (let i = 0; i < STACK_SIZE; i++) {
+        const card = createStackCard(pickStackIndex());
+        card.dataset.pos = String(i);
+        pile.appendChild(card);
+        stackState.cards.push(card);
+      }
+    }
+
+    /* Клик / тап по стопке — смахиваем верхнюю карточку в случайную сторону */
+    let swipeHandled = false;
+    pile.addEventListener('click', () => {
+      if (swipeHandled) {                 // свайп уже смахнул карточку
+        swipeHandled = false;
+        return;
+      }
+      flipStack(Math.random() < 0.5 ? 'left' : 'right');
+    });
+
+    // Свайп по стопке — направление смахивания задаёт палец
+    let touchStartX = null;
+    pile.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0];
+      touchStartX = t ? t.clientX : null;
+      swipeHandled = false;
+    }, { passive: true });
+
+    pile.addEventListener('touchend', (e) => {
+      if (touchStartX == null) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      const dx = t ? t.clientX - touchStartX : 0;
+      touchStartX = null;
+      if (Math.abs(dx) > 32) {
+        swipeHandled = true;            // гасим следующий за свайпом click
+        flipStack(dx < 0 ? 'left' : 'right');
+        setTimeout(() => { swipeHandled = false; }, 400);
+      }
+    }, { passive: true });
+
+    const sync = () => { stackState.mobile = mq.matches; };
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+    else if (mq.addListener) mq.addListener(sync);
+    sync();
+
+    // Клавиатура (Enter/Space) — то же смахивание для доступности.
+    pile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        flipStack(Math.random() < 0.5 ? 'left' : 'right');
+      }
+    });
+  }
+
+  /* ---------- Разлёт крошечных частиц при коротком тапе (≤ 768px) ----------
+     Раньше след из 🐾/❤️/✨ рисовался на touchmove по всему экрану (мешал
+     скроллу). Теперь частиц нет при движении пальца: только в момент
+     короткого нажатия (click) в точке клика появляется 5–6 частиц, которые
+     аккуратно разлетаются в стороны и тают.
+     ------------------------------------------------------------ */
+
+  function initTapBurst() {
+    const mq = window.matchMedia('(max-width: ' + STACK_MOBILE_MAX + 'px)');
+
+    const reduceMotion = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduceMotion) return;
+
+    const SYMBOLS = ['🐾', '❤️', '✨'];
+    const LIFE = 720;             // длительность полёта частицы, мс
+    const SPREAD_MIN = 26;        // минимальная дистанция разлёта, px
+    const SPREAD_MAX = 46;        // максимальная дистанция разлёта, px
+
+    let layer = null;
+    let symbolIdx = 0;
+
+    function ensureLayer() {
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.className = 'tap-burst';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.style.cssText =
+          'position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:visible;';
+        document.body.appendChild(layer);
+      }
+      return layer;
+    }
+
+    /** Порция частиц: 5–6 крошечных 🐾/❤️/✨ разлетаются «звёздочкой» из (x, y). */
+    function burst(x, y) {
+      if (!mq.matches) return;
+      const host = ensureLayer();
+      const count = 5 + Math.floor(Math.random() * 2);          // 5 или 6
+
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement('span');
+        p.className = 'tap-burst__particle';
+        p.textContent = SYMBOLS[symbolIdx % SYMBOLS.length];
+        symbolIdx += 1;
+
+        // Направление — равномерно по кругу, с лёгким «дыханием» случайности.
+        const angle = (Math.PI * 2 * i) / count +
+          (Math.random() - 0.5) * 0.5 - Math.PI / 2;
+        const dist = SPREAD_MIN + Math.random() * (SPREAD_MAX - SPREAD_MIN);
+        const dx = Math.cos(angle) * dist;
+        const dy = Math.sin(angle) * dist;
+        const rot = (Math.random() - 0.5) * 36;                  // ±18deg
+        const size = 12 + Math.random() * 5;                     // 12–17px
+        const delay = Math.random() * 60;                        // 0–60 мс
+
+        p.style.cssText =
+          'position:fixed;' +
+          'left:' + x.toFixed(1) + 'px;' +
+          'top:' + y.toFixed(1) + 'px;' +
+          'font-size:' + size.toFixed(1) + 'px;' +
+          'line-height:1;' +
+          'pointer-events:none;' +
+          'will-change:transform,opacity;' +
+          'user-select:none;-webkit-user-select:none;';
+
+        host.appendChild(p);
+
+        if (typeof p.animate === 'function') {
+          // WAAPI: сжатый старт → разлёт по сторонам → плавное растворение.
+          const anim = p.animate([
+            {
+              transform: 'translate(-50%, -50%) translate(0px, 0px) rotate(0deg) scale(.8)',
+              opacity: 0
+            },
+            {
+              transform: 'translate(-50%, -50%) translate(' +
+                (dx * 0.4).toFixed(1) + 'px, ' + (dy * 0.4).toFixed(1) + 'px) rotate(' +
+                (rot * 0.4).toFixed(1) + 'deg) scale(1)',
+              opacity: 1,
+              offset: 0.3
+            },
+            {
+              transform: 'translate(-50%, -50%) translate(' +
+                dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) rotate(' +
+                rot.toFixed(1) + 'deg) scale(.7)',
+              opacity: 0
+            }
+          ], {
+            duration: LIFE,
+            delay: delay,
+            easing: 'cubic-bezier(.22,.8,.3,1)',
+            fill: 'forwards'
+          });
+          anim.onfinish = () => { if (p.parentNode) p.parentNode.removeChild(p); };
+        } else {
+          // Резерв (если WAAPI недоступен): частица просто тает на месте.
+          p.style.opacity = '1';
+          p.style.transform = 'translate(-50%, -50%)';
+          requestAnimationFrame(() => {
+            p.style.transition = 'opacity ' + LIFE + 'ms ease-out';
+            p.style.opacity = '0';
+          });
+          setTimeout(() => {
+            if (p.parentNode) p.parentNode.removeChild(p);
+          }, LIFE + delay + 80);
+        }
+      }
+    }
+
+    /** Точка клика; если координат нет (например, программный click) — центр элемента. */
+    function pointOf(e, el) {
+      const hasPoint = typeof e.clientX === 'number' && typeof e.clientY === 'number' &&
+        (e.clientX !== 0 || e.clientY !== 0);
+      if (hasPoint) return { x: e.clientX, y: e.clientY };
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+
+    // Короткое нажатие по ячейке календаря.
+    if (els.grid) {
+      els.grid.addEventListener('click', (e) => {
+        const cell = e.target.closest('.cell');
+        if (!cell) return;
+        const pt = pointOf(e, cell);
+        burst(pt.x, pt.y);
+      });
+    }
+
+    // Короткое нажатие по стопке полароидных фото внизу.
+    const pile = document.getElementById('photo-stack-pile');
+    if (pile) {
+      pile.addEventListener('click', (e) => {
+        const pt = pointOf(e, pile);
+        burst(pt.x, pt.y);
+      });
+    }
+  }
+
+  /* ---------- События ---------- */
+
+  function bindEvents() {
+    // Клик по ячейке
+    els.grid.addEventListener('click', (e) => {
+      const cell = e.target.closest('.cell');
+      if (!cell) return;
+      const day = Number(cell.dataset.day);
+      if (!byDay.has(day)) return;
+
+      if (!isDayAvailable(day)) {
+        shake(cell);
+        showToast('Жунька, лапки пока не тяни! Эта коробочка откроется ' + day + ' декабря');
+        return;
+      }
+
+      // Ночное ограничение: сегодняшнюю ячейку нельзя открыть с 00:00 до 04:59.
+      // В режиме проверки (?test=1) ограничение игнорируется.
+      if (isNightBlocked(day)) {
+        shake(cell);
+        showToast(NIGHT_TOAST);
+        return;
+      }
+
+      openDay(day);
+    });
+
+    // Закрытие модалки: крестик, фон, Escape
+    els.modal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close]')) closeModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && els.modal && !els.modal.hidden) closeModal();
+    });
+
+    // Режим проверки
+    els.testMode.addEventListener('change', () => {
+      testMode = els.testMode.checked;
+      refreshLocks();
+      if (testMode) {
+        showToast('Режим проверки включён — все коробочки можно открыть ✨');
+      }
+    });
+
+    // Сброс прогресса
+    els.resetBtn.addEventListener('click', () => {
+      opened.clear();
+      saveOpened();
+      els.grid.querySelectorAll('.cell').forEach((cell) => {
+        cell.classList.remove('cell--opened');
+      });
+      refreshLocks();
+      showToast('Прогресс сброшен — коробочки снова закрыты ❄️');
+    });
+  }
+
+  /* ---------- Старт ---------- */
+
+  function init() {
+    renderGrid();
+    initBgPhotos();
+    initPhotoStack();
+    initTapBurst();
+
+    // Восстанавливаем открытые ячейки
+    opened.forEach((day) => {
+      if (byDay.has(day)) markCellOpened(day);
+    });
+
+    refreshLocks();
+    bindEvents();
+    initBoxPhysics();
+
+    // Служебная панель «Режим проверки» / «Сбросить прогресс»
+    // скрыта по умолчанию и появляется только с ?test=1 в URL.
+    if (els.pageFooter) {
+      els.pageFooter.hidden = !isTestPanelEnabled();
+    }
+
+    initSnow();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+})();
+
