@@ -1,0 +1,1885 @@
+/* ============================================================
+   АДВЕНТ-КАЛЕНДАРЬ ДЛЯ ВАЛИ — стили
+   Палитра: пудрово-розовый, кремовый, пыльная роза,
+   нежно-шалфейный, золотистый акцент, тёмно-бордовый текст.
+   ============================================================ */
+
+:root {
+  --rose: #F8D7DA;
+  --cream: #FFF8F0;
+  --dusty: #E5989B;
+  --sage: #D8E2DC;
+  --gold: #D4AF37;
+  --text: #4A3531;
+
+  --radius-box: clamp(22px, 3vw, 36px);
+  --radius-cell: clamp(14px, 1.6vw, 20px);
+  --gap: clamp(8px, 1.2vw, 14px);
+  --shadow-soft: 0 18px 40px -22px rgba(74, 53, 49, .45);
+}
+
+* { box-sizing: border-box; }
+
+html { height: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(1100px 620px at 10% -10%, rgba(248, 215, 218, .95), transparent 60%),
+    radial-gradient(900px 540px at 100% 0%, rgba(216, 226, 220, .95), transparent 55%),
+    radial-gradient(900px 620px at 50% 112%, rgba(229, 152, 155, .4), transparent 60%),
+    linear-gradient(180deg, #FDF7F6 0%, #F5F0EB 45%, #EDF3F0 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+body.no-scroll { overflow: hidden; }
+
+img { display: block; max-width: 100%; }
+
+button { font-family: inherit; color: inherit; }
+
+#snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 120;
+  pointer-events: none;
+}
+
+/* ---------- Страница ---------- */
+
+.page {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(14px, 3vh, 36px) clamp(10px, 3vw, 28px);
+}
+
+.page__inner {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 2vh, 20px);
+  width: 100%;
+}
+
+/* ---------- Подарочная коробка ---------- */
+
+.gift-box {
+  position: relative;
+  width: min(94vw, 900px, calc((100vh - 240px) * 1.5));
+  min-width: min(94vw, 320px);
+  padding: clamp(10px, 2vw, 22px);
+  border-radius: var(--radius-box);
+  border: 1px solid rgba(212, 175, 55, .45);
+  background:
+    linear-gradient(180deg, #FFFCF8 0%, #FDF4EC 55%, #FBEFE9 100%);
+  box-shadow:
+    0 34px 70px -28px rgba(74, 53, 49, .38),
+    0 14px 28px -14px rgba(74, 53, 49, .22),
+    inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+/* Верхняя крышка-рамка с рукописным заголовком */
+.box-lid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 20px);
+  margin-bottom: clamp(10px, 1.6vw, 16px);
+  padding: clamp(8px, 1.6vw, 14px) clamp(10px, 2vw, 20px);
+  border-radius: calc(var(--radius-box) - 10px);
+  background:
+    linear-gradient(180deg, rgba(248, 215, 218, .85), rgba(255, 248, 240, .65) 70%, rgba(216, 226, 220, .55));
+  border: 1px solid rgba(212, 175, 55, .5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+
+.box-lid__text { text-align: center; }
+
+.box-lid__title {
+  margin: 0;
+  font-family: 'Marck Script', 'Caveat', 'Segoe Script', cursive;
+  font-weight: 400;
+  font-size: clamp(26px, 4.6vw, 46px);
+  line-height: 1.1;
+  color: var(--text);
+  letter-spacing: .5px;
+}
+
+.box-lid__flake {
+  flex: 0 0 auto;
+  font-size: clamp(18px, 3vw, 32px);
+  color: var(--gold);
+  text-shadow: 0 1px 0 #fff;
+  animation: twinkle 3.4s ease-in-out infinite;
+}
+.box-lid__flake--r { animation-delay: 1.4s; }
+
+@keyframes twinkle {
+  0%, 100% { transform: rotate(0) scale(1); opacity: .95; }
+  50% { transform: rotate(18deg) scale(.88); opacity: .55; }
+}
+
+
+/* ---------- Bento-сетка ---------- */
+
+.bento-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: repeat(8, 66px);
+  gap: var(--gap);
+  aspect-ratio: auto;
+  perspective: 900px;   /* чтобы наклон отдельных ячеек читался в 3D */
+}
+
+/* Позиции ячеек на десктопе — асимметричный Bento-порядок на сетке 6×8.
+   Площади: 22 (2×2) + 20 (1×2) + 23 (2×2) + 21 (1×3) +
+            25 (1×3) + 27 (1×3) + 31 (2×4) + 24 (1×4) + 30 (1×3) +
+            29 (2×3) + 26 (2×2) + 28 (2×2) = 48 = 6 × 8 — без дыр.
+   Верхняя пара колонок: «25» и «27» по 3 ряда (row 3/6), а «29» занимает
+   нижние три ряда (row 6/9) на две колонки — плотно закрывает низ сетки. */
+.cell[data-day="22"] { grid-area: 1 / 1 / 3 / 3; }
+.cell[data-day="20"] { grid-area: 1 / 3 / 3 / 4; }
+.cell[data-day="23"] { grid-area: 1 / 4 / 3 / 6; }
+.cell[data-day="21"] { grid-area: 1 / 6 / 4 / 7; }
+.cell[data-day="25"] { grid-area: 3 / 1 / 6 / 2; }
+.cell[data-day="27"] { grid-area: 3 / 2 / 6 / 3; }
+.cell[data-day="31"] { grid-area: 3 / 3 / 7 / 5; }
+.cell[data-day="24"] { grid-area: 3 / 5 / 7 / 6; }
+.cell[data-day="30"] { grid-area: 4 / 6 / 7 / 7; }
+.cell[data-day="29"] { grid-area: 6 / 1 / 9 / 3; }
+.cell[data-day="26"] { grid-area: 7 / 3 / 9 / 5; }
+.cell[data-day="28"] { grid-area: 7 / 5 / 9 / 7; }
+
+/* ---------- Ячейка ---------- */
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: clamp(8px, 1.3vw, 14px);
+  border: 0;
+  border-radius: var(--radius-cell);
+  background: var(--cell-bg, #FFF3E6);
+  color: var(--cell-ink, var(--text));
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  /* Утопленность коробочки: внутренняя тень сверху + светлый ран внизу */
+  box-shadow:
+    inset 0 2px 5px rgba(74, 53, 49, .16),
+    inset 0 -2px 4px rgba(255, 255, 255, .5),
+    inset 0 0 0 1px rgba(74, 53, 49, .07),
+    0 2px 0 rgba(255, 255, 255, .7),
+    0 8px 16px -10px rgba(74, 53, 49, .35);
+  transition: box-shadow .3s ease;
+}
+
+/* Картонная текстура: едва заметная зернистость + вертикальная светотень */
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: .55;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .07) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(74, 53, 49, .035) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, rgba(74, 53, 49, .10) 0%, rgba(255, 255, 255, .12) 55%, rgba(255, 255, 255, .28) 100%);
+  mix-blend-mode: soft-light;
+}
+
+/* Наведение (десктоп): только спокойное плавное золотистое свечение рамки
+   и мягкая тень. Без transform (никакого translateY/scale/rotate), так что
+   при движении мыши по ячейке нет ни одного сдвига, дрожания или мигания. */
+.cell:hover {
+  cursor: pointer;
+  box-shadow:
+    inset 0 2px 5px rgba(74, 53, 49, .14),
+    inset 0 -2px 4px rgba(255, 255, 255, .55),
+    inset 0 0 0 1px rgba(212, 175, 55, .35),
+    0 3px 0 rgba(255, 255, 255, .75),
+    0 18px 28px -14px rgba(74, 53, 49, .42),
+    0 0 0 1px rgba(212, 175, 55, .55),
+    0 0 22px 2px rgba(212, 175, 55, .55),
+    0 0 46px 6px rgba(212, 175, 55, .28);
+}
+
+/* Все внутренние элементы ячейки не перехватывают курсор и не меняют
+   геометрию при наведении: клик и наведение всегда получает сама .cell. */
+.cell > * { pointer-events: none !important; }
+.cell::before,
+.cell::after { pointer-events: none !important; }
+
+.cell:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Оттенки ячеек */
+.cell--rose  { --cell-bg: #F8D7DA; --cell-ink: #4A3531; --cell-deco: rgba(255, 255, 255, .9); }
+.cell--cream { --cell-bg: #FFF3E4; --cell-ink: #4A3531; --cell-deco: #E5989B; }
+.cell--dusty { --cell-bg: #E5989B; --cell-ink: #3B2623; --cell-deco: rgba(255, 248, 240, .85); }
+.cell--sage  { --cell-bg: #D8E2DC; --cell-ink: #4A3531; --cell-deco: rgba(255, 255, 255, .95); }
+.cell--gold  {
+  --cell-bg: linear-gradient(150deg, #FFF3D1 0%, #F8D7DA 46%, #EFC463 100%);
+  --cell-ink: #4A3531;
+  --cell-deco: rgba(212, 175, 55, .9);
+  box-shadow:
+    inset 0 0 0 2px rgba(212, 175, 55, .8),
+    inset 0 0 0 6px rgba(255, 250, 235, .55),
+    0 14px 30px -14px rgba(180, 140, 40, .65);
+}
+
+.cell--gold:hover {
+  box-shadow:
+    inset 0 0 0 2px rgba(212, 175, 55, .9),
+    inset 0 0 0 6px rgba(255, 250, 235, .55),
+    0 22px 38px -16px rgba(180, 140, 40, .7),
+    0 0 26px 4px rgba(212, 175, 55, .6),
+    0 0 54px 8px rgba(212, 175, 55, .3);
+}
+
+/* ---------- PNG-стикеры с собачками (images/stickers/20.png … 31.png) ----------
+   Стикер выглядит как аккуратно наклеенная виниловая наклейка поверх лицевой
+   стороны карточки: лёгкий случайный наклон (--sticker-rot, ±7deg из script.js),
+   мягкая тень по контуру, тёплая цветокоррекция под палитру коробки.
+
+   Композиция (диагональ — цифра и стикер не пересекаются):
+     • цифра дня  — в левом верхнем углу (top: 10px; left: 14px);
+     • снежинка   — в правом верхнем углу (top: 10px; right: 12px);
+     • стикер     — в нижней правой/центральной части (bottom: 8px; right: 8px).
+   Единый масштаб: 62% ячейки, но не больше 115×115px; на высоких узких
+   ячейках (24, 25, 27, 30) — до 130px по высоте, по центру горизонтали.
+   ------------------------------------------------------------ */
+
+.cell__sticker-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;                 /* над подложкой, но под текстом и цифрой (z-index: 5) */
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity .4s ease;
+}
+
+.cell__sticker {
+  position: absolute;
+  top: auto !important;
+  left: auto !important;
+  right: 6px !important;
+  bottom: 4px !important;
+  display: block;
+  width: 72% !important;
+  height: 72% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain;
+  object-position: bottom right;
+  transform: rotate(var(--sticker-rot, 0deg));
+  transform-origin: 60% 60%;
+  /* Лёгкая цветокоррекция под тёплую палитру коробки + мягкая тень по контуру */
+  filter: sepia(0.12) saturate(0.95) brightness(1.02) contrast(0.96) drop-shadow(0 3px 5px rgba(74, 53, 49, 0.18));
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Высокие узкие ячейки (24, 25, 27, 30): стикер тоже уходит в правый нижний угол,
+   чтобы не залезать под цифру в левом верхнем углу */
+.cell[data-span="tall"] .cell__sticker-wrap {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.cell[data-span="tall"] .cell__sticker {
+  top: auto !important;
+  left: auto !important;
+  right: 6px !important;
+  bottom: 4px !important;
+  transform: none !important;
+  width: 72% !important;
+  height: 72% !important;
+  object-fit: contain;
+  object-position: bottom right;
+}
+
+/* Большая центральная ячейка «31»: надпись слева, стикер по центру справа */
+.cell[data-span="big"] .cell__sticker-wrap {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: 50%;
+  height: 100%;
+  transform: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.cell[data-span="big"] .cell__sticker {
+  top: auto !important;
+  left: auto !important;
+  right: 6px !important;
+  bottom: 4px !important;
+  transform: none !important;
+  width: 72% !important;
+  height: 72% !important;
+  object-fit: contain;
+  object-position: bottom right;
+}
+
+/* Стикер при наведении не двигается и не масштабируется (никаких
+   translateY/scale/rotate — геометрия не меняется, дёрганья нет). */
+.cell:hover .cell__sticker {
+  filter: sepia(0.12) saturate(0.95) brightness(1.04) contrast(0.96) drop-shadow(0 5px 8px rgba(74, 53, 49, 0.24));
+}
+
+/* Открытая ячейка: стикер уходит в тень под фото, как и остальной декор */
+.cell--opened .cell__sticker-wrap { opacity: .22; }
+
+
+/* Декор: снежинка в правом верхнем углу (напротив цифры слева сверху) */
+.cell__snow {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  left: auto;
+  font-size: clamp(11px, 1.5vw, 17px);
+  line-height: 1;
+  color: var(--cell-deco, #fff);
+  pointer-events: none;
+}
+
+/* Снежинка при наведении остаётся неподвижной (никакого rotate/scale). */
+
+/* Крупная цифра дня — аккуратный бейдж в левом верхнем углу ячейки */
+.cell__day {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: clamp(30px, 4.4vw, 54px);
+  line-height: .95;
+  letter-spacing: -.02em;
+  text-shadow: none;
+}
+
+.cell[data-span="tall"] .cell__day { font-size: clamp(34px, 5vw, 60px); }
+
+.cell[data-span="big"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-direction: column;
+  gap: clamp(2px, .6vw, 10px);
+  text-align: left;
+  /* Текст слева: справа — крупный стикер (см. .cell[data-span="big"] .cell__sticker-wrap) */
+  padding: clamp(24px, 4vw, 36px) 44% clamp(10px, 1.6vw, 18px) clamp(14px, 2vw, 22px);
+}
+
+/* У большой ячейки цифра стоит в общем потоке слева, а не в углу — бейдж ей не нужен */
+.cell[data-span="big"] .cell__day {
+  position: relative;
+  top: auto;
+  left: auto;
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: clamp(56px, 8.6vw, 108px);
+}
+
+.cell__ny {
+  position: relative;
+  z-index: 2;
+  font-family: 'Marck Script', 'Caveat', cursive;
+  font-size: clamp(20px, 3vw, 38px);
+  line-height: 1.05;
+  color: var(--text);
+}
+
+.cell[data-span="big"] .cell__snow {
+  top: clamp(10px, 1.4vw, 18px);
+  right: clamp(12px, 1.6vw, 20px);
+  left: auto;
+  font-size: clamp(14px, 2vw, 24px);
+}
+
+.cell__snow--alt {
+  left: auto;
+  right: clamp(12px, 1.6vw, 20px);
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+
+/* ---------- Узкие одноколоночные ячейки десктопной сетки ----------
+   Ячейки 20, 21, 24, 25, 27, 30 шириной в одну колонку: уменьшаем цифру,
+   снежинку и стикер, чтобы в узкой колонке они аккуратно помещались
+   и не перекрывали друг друга. Только десктоп (мобильные ≤650px ниже). */
+@media (min-width: 651px) {
+  .cell[data-day="20"],
+  .cell[data-day="21"],
+  .cell[data-day="24"],
+  .cell[data-day="25"],
+  .cell[data-day="27"],
+  .cell[data-day="30"] {
+    padding: 8px;
+  }
+
+  .cell[data-day="20"] .cell__day,
+  .cell[data-day="21"] .cell__day,
+  .cell[data-day="24"] .cell__day,
+  .cell[data-day="25"] .cell__day,
+  .cell[data-day="27"] .cell__day,
+  .cell[data-day="30"] .cell__day {
+    top: 6px;
+    left: 7px;
+    font-size: clamp(22px, 2.7vw, 36px);
+  }
+
+  .cell[data-day="20"] .cell__snow,
+  .cell[data-day="21"] .cell__snow,
+  .cell[data-day="24"] .cell__snow,
+  .cell[data-day="25"] .cell__snow,
+  .cell[data-day="27"] .cell__snow,
+  .cell[data-day="30"] .cell__snow {
+    top: 7px;
+    right: 9px;
+    font-size: clamp(9px, 1.15vw, 14px);
+  }
+
+  /* Стикер в узкой колонке меньше стандартных 72%, в углу — цифра слева
+     сверху и стикер справа снизу разведены по диагонали */
+  .cell[data-day="20"] .cell__sticker,
+  .cell[data-day="21"] .cell__sticker,
+  .cell[data-day="24"] .cell__sticker,
+  .cell[data-day="25"] .cell__sticker,
+  .cell[data-day="27"] .cell__sticker,
+  .cell[data-day="30"] .cell__sticker {
+    width: 64% !important;
+    height: 64% !important;
+    right: 4px !important;
+    bottom: 4px !important;
+  }
+
+  /* Самые низкие из узких (20 — 2 ряда, 21 и 30 — 3 ряда):
+     стикер ещё компактнее, чтобы не дотягивался до цифры */
+  .cell[data-day="20"] .cell__sticker,
+  .cell[data-day="21"] .cell__sticker,
+  .cell[data-day="30"] .cell__sticker {
+    width: 56% !important;
+    height: 56% !important;
+  }
+}
+
+/* ---------- Состояния ячеек ---------- */
+
+/* Миниатюра фото (появляется после открытия) */
+.cell__thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity .5s ease, transform .5s ease;
+  pointer-events: none;
+}
+
+.cell--opened .cell__thumb { opacity: 1; transform: scale(1); }
+
+.cell--opened::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 248, 240, .12) 0%, rgba(74, 53, 49, .58) 100%);
+  pointer-events: none;
+}
+
+.cell--opened .cell__day,
+.cell--opened .cell__ny {
+  color: #FFF8F0;
+  text-shadow: 0 2px 12px rgba(74, 53, 49, .65);
+}
+
+/* Галочка открытой ячейки */
+.cell__check {
+  position: absolute;
+  top: clamp(6px, .8vw, 10px);
+  right: clamp(6px, .8vw, 10px);
+  z-index: 3;
+  width: clamp(20px, 2.1vw, 26px);
+  height: clamp(20px, 2.1vw, 26px);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  color: #FFF9EA;
+  font-size: clamp(11px, 1.2vw, 14px);
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(74, 53, 49, .35), inset 0 1px 0 rgba(255, 255, 255, .5);
+  opacity: 0;
+  transform: scale(.3) rotate(-30deg);
+  transition: opacity .3s ease, transform .35s cubic-bezier(.2, 1.6, .4, 1);
+  pointer-events: none;
+}
+
+.cell--opened .cell__check { opacity: 1; transform: scale(1) rotate(0); }
+.cell--opened .cell__snow { opacity: 0; }
+
+/* Створка, которая «открывается» при клике */
+.cell__flap {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  background: var(--cell-bg, #FFF3E6);
+  box-shadow: inset 0 0 0 1px rgba(74, 53, 49, .08), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transform-origin: 50% 0%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cell--opening .cell__flap {
+  animation: flapOpen .62s cubic-bezier(.25, .7, .3, 1) both;
+}
+
+@keyframes flapOpen {
+  0%   { opacity: 1; transform: rotateX(0deg); }
+  60%  { opacity: 1; }
+  100% { opacity: 0; transform: rotateX(-108deg) translateY(-6px); }
+}
+
+/* Дрожание закрытой ячейки */
+.cell--shake { animation: shake .5s ease; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  12%      { transform: translateX(-7px) rotate(-1.2deg); }
+  26%      { transform: translateX(7px) rotate(1.2deg); }
+  42%      { transform: translateX(-6px) rotate(-.8deg); }
+  58%      { transform: translateX(5px) rotate(.6deg); }
+  74%      { transform: translateX(-3px); }
+  88%      { transform: translateX(2px); }
+}
+
+/* Недоступные, но ещё не открытые ячейки — слегка приглушены */
+.cell--locked .cell__day { opacity: .82; }
+
+/* ---------- Тост-уведомление ---------- */
+
+.toast {
+  position: fixed;
+  top: clamp(14px, 4vh, 40px);
+  left: 50%;
+  z-index: 130;
+  max-width: min(92vw, 460px);
+  padding: 13px 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FFFBF6, #FFF1E8);
+  border: 1px solid rgba(212, 175, 55, .65);
+  box-shadow: 0 18px 36px -16px rgba(74, 53, 49, .45), inset 0 1px 0 #fff;
+  color: var(--text);
+  font-size: clamp(13px, 1.6vw, 15px);
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.35;
+  opacity: 0;
+  transform: translate(-50%, -26px) scale(.92);
+  pointer-events: none;
+  transition: opacity .3s ease, transform .38s cubic-bezier(.2, 1.2, .3, 1);
+}
+
+.toast--show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* ---------- Модальное окно ---------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 2vw, 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+
+.modal--open { opacity: 1; pointer-events: auto; }
+
+.modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(74, 53, 49, .48);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+.modal__card {
+  position: relative;
+  width: min(94vw, 520px);
+  max-height: min(92vh, 880px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 2vw, 18px);
+  border-radius: clamp(20px, 2.6vw, 28px);
+  border: 1px solid rgba(212, 175, 55, .45);
+  background: linear-gradient(180deg, #FFFCF8, #FDF2EC 60%, #FBEDE8);
+  box-shadow: 0 44px 90px -26px rgba(74, 53, 49, .55), inset 0 1px 0 #fff;
+  outline: none;
+
+  /* «Створка»: карточка сначала наклонена назад и встаёт на место */
+  transform: perspective(1100px) rotateX(-72deg) translateY(28px) scale(.94);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  transition: transform .6s cubic-bezier(.2, .85, .25, 1), opacity .45s ease;
+}
+
+.modal--open .modal__card {
+  transform: perspective(1100px) rotateX(0deg) translateY(0) scale(1);
+  opacity: 1;
+}
+
+.modal__close {
+  position: absolute;
+  top: clamp(10px, 1.4vw, 14px);
+  right: clamp(10px, 1.4vw, 14px);
+  z-index: 5;
+  width: clamp(32px, 3.4vw, 38px);
+  height: clamp(32px, 3.4vw, 38px);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 248, 240, .92);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -6px rgba(74, 53, 49, .45), inset 0 0 0 1px rgba(212, 175, 55, .5);
+  transition: transform .2s ease, background .2s ease;
+}
+
+.modal__close:hover { transform: rotate(90deg) scale(1.06); background: #fff; }
+
+.modal__photo-wrap {
+  position: relative;
+  margin: 0;
+  border-radius: clamp(14px, 2vw, 20px);
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(150deg, var(--rose), var(--sage));
+  box-shadow: inset 0 0 0 1px rgba(74, 53, 49, .08);
+}
+
+.modal__photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.modal__caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 14px 10px;
+  background: linear-gradient(180deg, transparent, rgba(74, 53, 49, .66));
+  color: #FFF8F0;
+  font-size: clamp(11px, 1.3vw, 13px);
+  font-weight: 600;
+  letter-spacing: .02em;
+  line-height: 1.35;
+  text-shadow: 0 1px 4px rgba(74, 53, 49, .5);
+}
+
+.modal__caption:empty { display: none; }
+
+.modal__body { padding: clamp(10px, 1.6vw, 14px) clamp(2px, .6vw, 6px) 4px; }
+
+.modal__day {
+  display: inline-block;
+  margin: 0;
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: rgba(248, 215, 218, .75);
+  border: 1px solid rgba(212, 175, 55, .5);
+  font-size: clamp(10px, 1.15vw, 12px);
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: rgba(74, 53, 49, .82);
+}
+
+.modal__title {
+  margin: 8px 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(22px, 3.2vw, 30px);
+  line-height: 1.15;
+  color: var(--text);
+}
+
+/* Поочерёдное появление блоков модалки */
+.modal--open .modal__photo-wrap { animation: rise .5s .12s ease both; }
+.modal--open .modal__day        { animation: rise .5s .2s ease both; }
+.modal--open .modal__title      { animation: rise .5s .26s ease both; }
+.modal--open .modal__gift       { animation: rise .5s .34s ease both; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+
+/* ---------- Открытка (type: 'text') ---------- */
+
+.letter {
+  position: relative;
+  margin-top: 14px;
+  padding: 20px 18px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #FFFEFB, #FFF5EC 70%, #FFEDE6);
+  border: 1px solid rgba(212, 175, 55, .45);
+  box-shadow: 0 16px 30px -20px rgba(74, 53, 49, .45), inset 0 1px 0 #fff;
+  overflow: hidden;
+}
+
+.letter::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed rgba(212, 175, 55, .5);
+  border-radius: 13px;
+  pointer-events: none;
+}
+
+.letter__flake {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  font-size: 18px;
+  color: var(--gold);
+  opacity: .85;
+}
+
+.letter__text {
+  position: relative;
+  margin: 0;
+  font-size: clamp(14px, 1.9vw, 16px);
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.letter__sign {
+  position: relative;
+  margin: 14px 0 0;
+  font-family: 'Marck Script', 'Caveat', cursive;
+  font-size: clamp(18px, 2.4vw, 22px);
+  line-height: 1.2;
+  color: #8A5A52;
+  text-align: right;
+}
+
+/* ---------- Сертификат (type: 'certificate') ---------- */
+
+.cert {
+  position: relative;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #D4AF37 0%, #F3DFA0 28%, #D4AF37 55%, #B9932C 80%, #E7C86A 100%);
+  box-shadow: 0 18px 34px -18px rgba(160, 125, 30, .75), inset 0 1px 0 rgba(255, 255, 255, .6);
+}
+
+.cert__inner {
+  position: relative;
+  padding: 22px 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #FFFDF7 0%, #FFF6EC 55%, #FBE9E4 100%);
+  text-align: center;
+  overflow: hidden;
+}
+
+.cert__inner::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed rgba(212, 175, 55, .65);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.cert__eyebrow {
+  position: relative;
+  margin: 0;
+  font-size: clamp(9px, 1.1vw, 11px);
+  font-weight: 800;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: #A8842A;
+}
+
+.cert__title {
+  position: relative;
+  margin: 8px 0 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(19px, 2.8vw, 25px);
+  line-height: 1.18;
+  color: var(--text);
+}
+
+.cert__ornament {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.cert__ornament::before,
+.cert__ornament::after {
+  content: '';
+  flex: 1 1 0;
+  max-width: 84px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, .9), transparent);
+}
+
+.cert__text {
+  position: relative;
+  margin: 10px 0 0;
+  font-size: clamp(13.5px, 1.8vw, 15.5px);
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.cert__code {
+  position: relative;
+  margin: 12px 0 0;
+  font-size: clamp(10px, 1.2vw, 12px);
+  font-weight: 800;
+  letter-spacing: .16em;
+  color: rgba(74, 53, 49, .62);
+}
+
+.cert__btn {
+  position: relative;
+  margin-top: 14px;
+  padding: 13px 30px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: clamp(12px, 1.4vw, 13px);
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  box-shadow: 0 12px 20px -10px rgba(160, 125, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.cert__btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+  box-shadow: 0 16px 26px -12px rgba(160, 125, 30, .95), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+.cert__btn:active { transform: translateY(0) scale(.97); }
+
+.cert__btn[disabled] {
+  cursor: default;
+  background: linear-gradient(180deg, #F3DFA0, #E3C46B);
+  color: #6B5320;
+  transform: none;
+  filter: none;
+}
+
+
+/* ---------- Нижняя подпись коробки и служебная панель ---------- */
+
+.box-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: clamp(10px, 1.4vw, 16px);
+  font-size: clamp(11px, 1.25vw, 13px);
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: rgba(74, 53, 49, .62);
+  text-align: center;
+}
+
+.page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 2px 6px;
+}
+
+.debug-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(74, 53, 49, .45);
+  cursor: pointer;
+  user-select: none;
+  transition: color .2s ease;
+}
+
+.debug-toggle:hover { color: rgba(74, 53, 49, .75); }
+
+.debug-toggle input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.reset-btn {
+  border: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 11px;
+  color: rgba(74, 53, 49, .4);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  transition: color .2s ease, background .2s ease;
+}
+
+.reset-btn:hover { color: rgba(74, 53, 49, .8); background: rgba(255, 248, 240, .7); }
+
+/* ============================================================
+    ЖИВАЯ 3D-ФИЗИКА КОРОБКИ
+    ------------------------------------------------------------
+    Всё анимируется только через transform / opacity / CSS-переменные
+    (GPU-композитинг). Значения переменных обновляет script.js внутри
+    requestAnimationFrame с lerp-инерцией. Наклоняется только сама
+    коробка целиком; у отдельных ячеек при наведении меняется только
+    box-shadow (золотистое свечение рамки), без transform (см. .cell:hover выше).
+    ============================================================ */
+
+/* Сцена коробки: перспектива для объёма */
+.gift-box-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  perspective: 1200px;
+  perspective-origin: 50% 45%;
+}
+
+/* Динамическая тень под коробкой: смещается в противоположную наклону сторону */
+.gift-box__shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -4%;
+  width: 84%;
+  height: 34%;
+  margin-left: -42%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 50%,
+    rgba(74, 53, 49, .30) 0%,
+    rgba(74, 53, 49, .16) 45%,
+    rgba(74, 53, 49, 0) 78%);
+  filter: blur(10px);
+  transform: translate3d(var(--sh-x, 0px), var(--sh-y, 0px), 0) scale(var(--sh-s, 1));
+  opacity: var(--sh-o, .65);
+  transition: opacity .3s ease;
+  will-change: transform, opacity;
+}
+
+/* Коробка: preserve-3d + мягкий 3D-наклон за курсором/пальцем */
+.gift-box {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;               /* ширина коробки задаётся её собственным width */
+  transform-style: preserve-3d;
+  transform:
+    translate3d(var(--box-x, 0px), var(--box-y, 0px), 0)
+    rotateX(var(--box-rx, 0deg))
+    rotateY(var(--box-ry, 0deg));
+  will-change: transform;
+}
+
+/* Верхняя крышка с заголовком и сетка ячеек выступают над дном коробки на 12px */
+.box-lid,
+.bento-grid,
+.box-foot {
+  transform: translateZ(12px);
+  transform-style: preserve-3d;
+}
+
+/* ---------- Тактильная реакция ячеек (ПК: мышь) ---------- */
+
+/* Блик .cell__glint остаётся в разметке, но статичен: центр блика задан
+   в background. Динамический 3D-наклон отдельных ячеек и скольжение блика
+   за курсором отключены — при наведении работает только .cell:hover. */
+.cell__glint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(140px 140px at 50% 30%,
+    rgba(255, 250, 235, .85) 0%,
+    rgba(255, 231, 168, .55) 28%,
+    rgba(212, 175, 55, .26) 52%,
+    rgba(255, 255, 255, 0) 74%);
+  mix-blend-mode: screen;
+  transition: opacity .25s ease;
+}
+
+/* На устройствах с мышью при наведении только мягко зажигается блик
+   (золотистое свечение рамки и мягкую тень задаёт .cell:hover выше) */
+@media (hover: hover) and (pointer: fine) {
+  .cell:hover .cell__glint { opacity: 1; }
+}
+
+/* ---------- Тактильная реакция ячеек (iPhone / тач) ---------- */
+
+/* Класс добавляет script.js на touchstart/touchmove:
+   лёгкое утапливание scale(.96) + нежное золотистое свечение по контуру */
+.cell--press {
+  transform: translateY(0) scale(.96);
+  filter: brightness(1.02);
+  z-index: 2;
+  box-shadow:
+    inset 0 2px 5px rgba(74, 53, 49, .12),
+    inset 0 -2px 4px rgba(255, 255, 255, .45),
+    0 0 0 1.5px rgba(212, 175, 55, .85),
+    0 0 20px 2px rgba(212, 175, 55, .5),
+    0 0 42px 6px rgba(212, 175, 55, .26);
+  transition: transform .16s cubic-bezier(.2, .8, .3, 1), box-shadow .16s ease, filter .16s ease;
+}
+
+/* Слой искорок внутри ячейки (создаётся в script.js) */
+.cell__sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+/* Крошечная пастельно-золотистая искорка: всплывает и тает */
+.cell__spark {
+  position: absolute;
+  left: var(--sx, 50%);
+  top: var(--sy, 50%);
+  width: var(--ss, 7px);
+  height: var(--ss, 7px);
+  margin: calc(var(--ss, 7px) / -2) 0 0 calc(var(--ss, 7px) / -2);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: sparkFloat var(--sd, .85s) cubic-bezier(.2, .7, .3, 1) forwards;
+  animation-delay: var(--sl, 0s);
+}
+
+.cell__spark::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #FFFDF4 0%, #FFE9A8 42%, rgba(212, 175, 55, .35) 74%, rgba(212, 175, 55, 0) 100%);
+  box-shadow: 0 0 8px 2px rgba(255, 226, 143, .55);
+  transform: rotate(var(--sr, 0deg)) scale(.4);
+  animation: sparkTwinkle var(--sd, .85s) ease-out forwards;
+  animation-delay: var(--sl, 0s);
+}
+
+@keyframes sparkFloat {
+  0%   { opacity: 0; transform: translate3d(0, 6px, 0) scale(.4); }
+  18%  { opacity: 1; transform: translate3d(calc(var(--sdx, 0px) * .2), -2px, 0) scale(1); }
+  70%  { opacity: .8; }
+  100% { opacity: 0; transform: translate3d(var(--sdx, 0px), var(--sdy, -34px), 0) scale(.35); }
+}
+
+@keyframes sparkTwinkle {
+  0%   { transform: rotate(var(--sr, 0deg)) scale(.3); }
+  35%  { transform: rotate(calc(var(--sr, 0deg) + 30deg)) scale(1); }
+  100% { transform: rotate(calc(var(--sr, 0deg) + 70deg)) scale(.5); }
+}
+
+/* ---------- Планшеты / небольшие ноутбуки ---------- */
+
+@media (max-width: 860px) {
+  .gift-box { width: min(96vw, 760px); }
+}
+
+/* ---------- Мобильная сетка (до 650px) ---------- */
+
+@media (max-width: 650px) {
+  /* Минимум боковых отступов, чтобы карточки были крупными */
+  .page { padding-inline: 6px; }
+
+  /* Нижняя подпись под коробкой на телефоне не показывается */
+  .box-foot { display: none !important; }
+
+  .gift-box {
+    width: 100%;
+    max-width: 520px;
+    min-width: 0;
+    padding: 6px;
+    border-radius: 22px;
+  }
+
+  /* .cell:hover больше не меняет геометрию; .cell--press остаётся для тача */
+  .cell--press {
+    transform: translateY(0) scale(.96);
+  }
+
+  /* Искорки на мобиле чуть крупнее и ярче */
+  .cell__spark {
+    width: var(--ss, 8px);
+    height: var(--ss, 8px);
+    margin: calc(var(--ss, 8px) / -2) 0 0 calc(var(--ss, 8px) / -2);
+  }
+
+  /* Тень под коробкой на мобиле — мягче и уже */
+  .gift-box__shadow {
+    width: 78%;
+    margin-left: -39%;
+    height: 30%;
+    filter: blur(8px);
+  }
+
+  .box-lid {
+    padding: 8px 6px;
+    border-radius: 16px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  /* Заголовок: гарантированно 2 строки и ничего не обрезается */
+  .box-lid__text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .box-lid__title {
+    font-size: clamp(20px, 6.2vw, 30px);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .box-lid__flake { font-size: 14px; }
+
+  /* Асимметричная Bento-сетка: 3 колонки, плотная упаковка без пустых мест.
+     Сумма юнитов = 6 (31: 3×2) + 6 (22, 23, 28: 2×1) + 6 (21, 25: 1×3)
+     + 6 (20, 24, 26, 27, 29, 30: 1×1) = 24 = 8 рядов × 3 колонки — ровно. */
+  .bento-grid {
+    aspect-ratio: auto;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: 115px;
+    grid-auto-flow: dense;
+    gap: 8px;
+  }
+
+  /* Сбрасываем все десктопные grid-area / grid-column / grid-row */
+  .cell,
+  .cell[data-day] {
+    grid-area: auto;
+    grid-column: span 1;
+    grid-row: span 1;
+    order: 0;
+    aspect-ratio: auto;
+    height: auto;
+  }
+
+  /* Перемешанный порядок ячеек (order 1..12) — даты вразброс,
+     но dense-раскладка упаковывает всё без единой дыры:
+       ряды 1–3: [21][22][22] / [21][23][23] / [21][24][26]
+       ряды 4–5: [31][31][31] / [31][31][31]   ← «31» в середине, на 3 колонки
+       ряды 6–8: [25][28][28] / [25][27][20] / [25][29][30]
+     Юниты: 3 + 2 + 2 + 1 + 1 + 6 + 3 + 2 + 1 + 1 + 1 + 1 = 24 = 8×3. */
+  .cell[data-day="21"] { order: 1;  grid-column: span 1; grid-row: span 3; }
+  .cell[data-day="22"] { order: 2;  grid-column: span 2; grid-row: span 1; }
+  .cell[data-day="23"] { order: 3;  grid-column: span 2; grid-row: span 1; }
+  /* Ячейки 20 и 24 поменяны местами: 20 стоит сверху (на месте 24), 24 — внизу */
+  .cell[data-day="20"] { order: 4;  grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="26"] { order: 5;  grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="31"] { order: 6;  grid-column: 1 / -1; grid-row: span 2; }
+  .cell[data-day="25"] { order: 7;  grid-column: span 1; grid-row: span 3; }
+  .cell[data-day="28"] { order: 8;  grid-column: span 2; grid-row: span 1; }
+  .cell[data-day="27"] { order: 9;  grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="24"] { order: 10; grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="29"] { order: 11; grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="30"] { order: 12; grid-column: span 1; grid-row: span 1; }
+
+  /* Ячейка «31» (data-span="big") — в середине сетки, на все 3 колонки
+     и на 2 ряда. Текст слева, крупный стикер — справа. */
+  .cell[data-span="big"] {
+    order: 6;
+    grid-column: 1 / -1;
+    grid-row: span 2;
+    aspect-ratio: auto;
+    height: auto;
+    padding: 20px 48% 14px 16px;
+  }
+
+  .cell__day { font-size: clamp(28px, 8.4vw, 40px); top: 8px; left: 8px; }
+  .cell[data-span="tall"] .cell__day { font-size: clamp(28px, 8.4vw, 40px); }
+  .cell[data-span="big"] .cell__day { font-size: clamp(56px, 17vw, 88px); }
+  .cell__ny { font-size: clamp(20px, 6.4vw, 30px); }
+
+  /* Компактные ячейки 1×1 (data-span="single" и квадратные ячейки):
+     цифра 1.35rem в левом верхнем углу, стикер 68% — в правом нижнем,
+     они стоят по диагонали и не налезают друг на друга. */
+  .cell[data-span="single"] .cell__day,
+  .cell:not([data-span="big"]):not([data-span="tall"]) .cell__day {
+    font-size: 1.35rem;
+    top: 7px;
+    left: 7px;
+  }
+  .cell[data-span="single"] .cell__sticker,
+  .cell:not([data-span="big"]):not([data-span="tall"]) .cell__sticker {
+    width: 68% !important;
+    height: 68% !important;
+  }
+
+  .cell__snow { top: 10px; right: 12px; left: auto; font-size: 12px; }
+  .cell[data-span="big"] .cell__snow { top: 12px; right: 14px; }
+
+  .cell__check {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    top: 5px;
+    right: 5px;
+  }
+
+  /* Стикеры на мобильных: в правом нижнем углу ячейки, 70% её площади */
+  .cell__sticker-wrap {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+  .cell__sticker {
+    position: absolute;
+    top: auto !important;
+    left: auto !important;
+    right: 6px !important;
+    bottom: 4px !important;
+    width: 70% !important;
+    height: 70% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain;
+    object-position: bottom right;
+    filter: sepia(0.12) saturate(0.95) brightness(1.02) contrast(0.96) drop-shadow(0 2px 3px rgba(74, 53, 49, 0.18));
+  }
+
+  /* Высокие узкие ячейки на мобиле — тоже обычные квадратные карточки,
+     стикер в правом нижнем углу */
+  .cell[data-span="tall"] .cell__sticker-wrap {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    justify-content: flex-end;
+  }
+  .cell[data-span="tall"] .cell__sticker {
+    top: auto !important;
+    left: auto !important;
+    right: 6px !important;
+    bottom: 4px !important;
+    transform: none !important;
+    width: 70% !important;
+    height: 70% !important;
+    object-fit: contain;
+    object-position: bottom right;
+  }
+
+  /* Ячейка «31» на мобиле: надпись слева, стикер справа */
+  .cell[data-span="big"] .cell__sticker-wrap {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: 50%;
+    height: 100%;
+    transform: none;
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+  .cell[data-span="big"] .cell__sticker {
+    top: auto !important;
+    left: auto !important;
+    right: 6px !important;
+    bottom: 4px !important;
+    transform: none !important;
+    width: 70% !important;
+    height: 70% !important;
+    object-fit: contain;
+    object-position: bottom right;
+  }
+
+  /* Цифра дня поверх стикера — бейдж уже задан выше, text-shadow убран */
+  .cell__day {
+    z-index: 5;
+    text-shadow: none;
+  }
+
+  /* Удобная мобильная навигация в модалке */
+  .modal__card { width: min(96vw, 520px); border-radius: 20px; }
+  .modal__photo-wrap { aspect-ratio: 4 / 3; }
+  .cert__inner { padding: 18px 14px 16px; }
+  .cert__btn { width: 100%; padding: 14px 20px; }
+}
+
+@media (max-width: 380px) {
+  .bento-grid { gap: 6px; }
+  .cell { padding: 8px; }
+}
+
+/* ---------- Уважение к настройкам «уменьшить движение» ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .box-lid__flake,
+  .cell__snow--alt { animation: none; }
+
+  .modal__card { transition-duration: .01ms; }
+  .cell--opening .cell__flap { animation-duration: .01ms; }
+
+  /* 3D-физика: коробка без наклона, ячейки без подъёма и бликов */
+  .gift-box,
+  .cell { transform: none !important; }
+  .cell__glint { display: none; }
+  .cell__spark { animation: none; display: none; }
+  .gift-box__shadow { transform: none !important; }
+}
+
+/* ============================================================
+   ФОНОВЫЕ «ПОЛАРОИДНЫЕ» ФОТО (летят сквозь экран за коробкой)
+   ============================================================ */
+
+.bg-photos {
+  position: fixed;
+  inset: 0;
+  z-index: 0;              /* строго ниже .page (z-index:1) и коробки календаря */
+  pointer-events: none;    /* не мешают кликам по ячейкам */
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Карточка: outer — вертикальный полёт, inner — наклон и покачивание */
+.bg-photo {
+  position: absolute;
+  bottom: 0;               /* старт: translateY(100%) уводит карточку целиком за нижний край */
+  margin: 0;
+  width: 320px !important; /* в 2 раза шире прежних — крупные полароиды */
+  height: auto;
+  --rot: 0deg;
+  --sway-a: 2.2deg;
+  --sway-b: -1.6deg;
+  --dur: 22s;
+  --sway-dur: 5s;
+  animation: bgRise var(--dur) linear forwards;
+  will-change: transform, opacity;
+}
+
+/* Зеркальный вариант: карточка выплывает из-за верхнего края и плывёт вниз.
+   Явно поднимаем к top и запускаем анимацию bgFall (обратную по знаку bgRise). */
+.bg-photo--down {
+  top: 0;
+  bottom: auto;
+  animation-name: bgFall;
+}
+
+/* Боковые карточки: сдвиг на −100% (справа) компенсирует ширину карточки,
+   чтобы она была видна целиком; запас у края оставляет место на покачивание. */
+.bg-photo--l { translate: 0; }
+.bg-photo--r { translate: -100% 0; }
+
+/* Центральная карточка: проплывает ЗА коробкой календаря. Контейнер
+   .bg-photos (z-index: 0) создаёт stacking-контекст, поэтому z-index: -1
+   внутри него кладёт карточку под коробкой, но над фоном страницы. */
+.bg-photo--center { z-index: -1; }
+
+/* Внутренняя карточка: белая полароидная рамка + тень */
+.bg-photo__inner {
+  position: relative;
+  padding: 14px 14px 44px 14px;   /* нижнее поле шире — как у Polaroid */
+  border-radius: 4px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBF7F2 100%);
+  box-shadow:
+    0 2px 4px rgba(74, 53, 49, .14),
+    0 16px 30px -14px rgba(74, 53, 49, .42),
+    0 30px 46px -26px rgba(74, 53, 49, .38),
+    inset 0 0 0 1px rgba(74, 53, 49, .05);
+  transform: rotate(var(--rot));
+  animation: bgSway var(--sway-dur) ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Само фото: квадрат, обрезается по cover, лёгкая тёплая «плёнка» */
+.bg-photo__img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #F8D7DA, #D8E2DC);
+  filter: saturate(.96) contrast(.98);
+}
+
+/* Лёгкое «глянцевое» затемнение по краям, как у старой плёнки */
+.bg-photo__inner::after {
+  content: '';
+  position: absolute;
+  inset: 14px 14px 44px;
+  border-radius: 2px;
+  pointer-events: none;
+  box-shadow: inset 0 0 28px rgba(74, 53, 49, .14);
+}
+
+/* Декоративный полупрозрачный «скотч» сверху */
+.bg-photo__deco--tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 76px;
+  height: 24px;
+  transform: translateX(-50%) rotate(-3deg);
+  background: linear-gradient(180deg, rgba(255, 250, 235, .82), rgba(232, 220, 196, .72));
+  border-left: 1px dashed rgba(255, 255, 255, .7);
+  border-right: 1px dashed rgba(255, 255, 255, .7);
+  box-shadow: 0 2px 6px rgba(74, 53, 49, .18);
+  opacity: .9;
+}
+
+/* Декоративное сердечко сверху */
+.bg-photo__deco--heart {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-6deg);
+  font-size: 28px;
+  line-height: 1;
+  color: #E5989B;
+  text-shadow: 0 2px 4px rgba(74, 53, 49, .22), 0 0 10px rgba(229, 152, 155, .5);
+  opacity: .92;
+  font-family: 'Segoe UI Symbol', 'Apple Symbols', sans-serif;
+}
+
+/* Вертикальный полёт через весь экран: старт — карточка целиком за нижним
+   краем (translateY(100%) от bottom: 0), далее медленный подъём вверх
+   с мягким появлением и растворением в верхней части экрана. */
+@keyframes bgRise {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  8% {
+    transform: translateY(calc(100% - 9vh));
+    opacity: 1;
+  }
+  86% {
+    transform: translateY(calc(100% - 102vh));
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(calc(100% - 118vh));
+    opacity: 0;
+  }
+}
+
+/* Зеркальный полёт: выплывает из-за верхнего края (top: 0, translateY(-100%) —
+   целиком за верхним краем видимости) и плавно опускается за нижний край.
+   Точка входа — начало кадра на -100%, точка выхода — +118vh вниз. */
+@keyframes bgFall {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  8% {
+    transform: translateY(calc(-100% + 9vh));
+    opacity: 1;
+  }
+  86% {
+    transform: translateY(calc(-100% + 102vh));
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(calc(-100% + 118vh));
+    opacity: 0;
+  }
+}
+
+/* Лёгкое покачивание влево-вправо вокруг собственного наклона карточки */
+@keyframes bgSway {
+  0%   { transform: rotate(var(--rot)); }
+  25%  { transform: rotate(calc(var(--rot) + var(--sway-a))); }
+  50%  { transform: rotate(var(--rot)); }
+  75%  { transform: rotate(calc(var(--rot) + var(--sway-b))); }
+  100% { transform: rotate(var(--rot)); }
+}
+
+/* ---------- Телефоны (≤ 768px): фоновые карточки отключены полностью ----------
+   Контейнер скрыт через display:none, а script.js на этой ширине
+   вообще не запускает спавнер и не тратит ресурсы. */
+@media (max-width: 768px) {
+  .bg-photos { display: none; }
+}
+
+/* Уважение к настройкам «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .bg-photo,
+  .bg-photo__inner { animation: none; }
+}
+
+/* ---------- Внутренние стикеры и цифры НЕ перехватывают курсор ----------
+   События наведения и клика получает сама ячейка .cell: курсор не мигает
+   между стрелкой и рукой, а ячейка не дребезжит при движении по ней. */
+.cell > * { pointer-events: none !important; }
+.cell { cursor: pointer !important; }
+
+/* ============================================================
+   ИНТЕРАКТИВНАЯ СТОПКА ПОЛАРОИДНЫХ ФОТО (только мобильные ≤ 768px)
+   ============================================================ */
+
+.photo-stack {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .photo-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 18px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* «Сцена» стопки: держит все карточки в одном центре */
+  .photo-stack__pile {
+    position: relative;
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: 330px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-y;
+    outline: none;
+  }
+
+  .photo-stack__pile:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 4px;
+    border-radius: 18px;
+  }
+
+  /* Полароидная карточка: белая рамка с широким нижним полем + мягкая тень */
+  .photo-stack__card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 230px;
+    margin: 0;
+    padding: 12px 12px 44px 12px;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FBF7F2 100%);
+    box-shadow:
+      0 2px 4px rgba(74, 53, 49, .14),
+      0 16px 30px -14px rgba(74, 53, 49, .42),
+      0 30px 46px -26px rgba(74, 53, 49, .38),
+      inset 0 0 0 1px rgba(74, 53, 49, .05);
+    transform-origin: 50% 60%;
+    will-change: transform, opacity;
+    transition:
+      transform .5s cubic-bezier(.22, .85, .3, 1),
+      opacity .48s ease;
+    pointer-events: none;
+  }
+
+  .photo-stack__img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 3px;
+    background: linear-gradient(135deg, #F8D7DA, #D8E2DC);
+    filter: saturate(.96) contrast(.98);
+    pointer-events: none;
+  }
+
+  /* Слегка наклонённая стопка: позиции 0 (верхняя), 1, 2 (нижняя) */
+  .photo-stack__card[data-pos="0"] {
+    z-index: 3;
+    transform: translate(-50%, -50%) rotate(-2.5deg) scale(1);
+    opacity: 1;
+  }
+  .photo-stack__card[data-pos="1"] {
+    z-index: 2;
+    transform: translate(-50%, -46%) rotate(3deg) scale(.95);
+    opacity: .96;
+  }
+  .photo-stack__card[data-pos="2"] {
+    z-index: 1;
+    transform: translate(-50%, -42%) rotate(-1.5deg) scale(.9);
+    opacity: .9;
+  }
+
+  /* Верхняя карточка улетает вбок и тает (направление и смещение
+     задаёт script.js через inline transform у .photo-stack__card--fly) */
+  .photo-stack__card--fly {
+    opacity: 0 !important;
+    transition:
+      transform .55s cubic-bezier(.3, .1, .3, 1),
+      opacity .5s ease !important;
+  }
+
+  /* Новая карточка стартует чуть ниже стопки и невидимой, затем плавно
+     поднимается на свою позицию (data-pos="2") уже с включённым transition */
+  .photo-stack__card--enter {
+    opacity: 0 !important;
+    transform: translate(-50%, -34%) rotate(2deg) scale(.84) !important;
+  }
+
+  .photo-stack__hint {
+    margin: 0;
+    max-width: 300px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: .01em;
+    color: rgba(74, 53, 49, .62);
+    text-align: center;
+  }
+
+  /* Уважение к «уменьшить движение»: карточки без плавных переходов */
+  @media (prefers-reduced-motion: reduce) {
+    .photo-stack__card,
+    .photo-stack__card--fly {
+      transition-duration: .01ms !important;
+    }
+  }
+}
+
+/* ---------- Волшебный след из лапок и сердечек за пальцем (≤ 768px) ---------- */
+
+.paw-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.paw-trail__particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1;
+  font-family: 'Segoe UI Symbol', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  filter: drop-shadow(0 1px 2px rgba(212, 175, 55, .45)) drop-shadow(0 0 5px rgba(229, 152, 155, .55));
+  will-change: transform, opacity;
+  animation: pawTrailFloat .8s cubic-bezier(.2, .7, .35, 1) forwards;
+}
+
+@keyframes pawTrailFloat {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--pt-x, 0px)), calc(-50% + var(--pt-y, 0px))) scale(.4) rotate(var(--pt-r, 0deg));
+  }
+  22% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--pt-x, 0px) + var(--pt-dx, 0px) * .45), calc(-50% + var(--pt-y, 0px) - 16px)) scale(1.06) rotate(calc(var(--pt-r, 0deg) + var(--pt-w, 14deg) * .6));
+  }
+  60% {
+    opacity: .85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--pt-x, 0px) + var(--pt-dx, 0px)), calc(-50% + var(--pt-y, 0px) - 54px)) scale(.5) rotate(calc(var(--pt-r, 0deg) + var(--pt-w, 14deg)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paw-trail { display: none; }
+  .photo-stack__card,
+  .photo-stack__card--fly { transition: none !important; }
+}
+
+
+
+/* ============================================================
+   КРУПНЫЕ PNG-СТИКЕРЫ В ЯЧЕЙКАХ (ПК и мобильные ≤ 768px)
+   ------------------------------------------------------------
+   Стикер максимально крупно заполняет карточку (88% × 88%),
+   но ограничен по краям, чтобы не налезать на цифру дня
+   в левом верхнем углу, и прижат к правому нижнему углу.
+   Блок стоит в самом конце файла, поэтому перекрывает
+   прежние правила для .cell__sticker (обычные, tall и big).
+   ============================================================ */
+
+.cell .cell__sticker,
+.cell[data-span="tall"] .cell__sticker,
+.cell[data-span="big"] .cell__sticker {
+  width: 88% !important;
+  height: 88% !important;
+  max-width: calc(100% - 34px) !important;
+  max-height: calc(100% - 32px) !important;
+  right: 6px !important;
+  bottom: 4px !important;
+  object-fit: contain !important;
+  object-position: bottom right !important;
+}
+
+/* Большая центральная ячейка «31»: стикер ещё крупнее */
+.cell[data-span="big"] .cell__sticker {
+  width: 62% !important;
+  height: 86% !important;
+  max-width: none !important;
+  max-height: calc(100% - 16px) !important;
+}
+
+/* Узкие одноколоночные ячейки десктопной сетки (20, 21, 24, 25, 27, 30):
+   стикер высокий и упирался бы в цифру сверху — оставляем аккуратный
+   зазор между макушкой собачки и цифрой дня */
+@media (min-width: 651px) {
+  .cell[data-day="20"] .cell__sticker,
+  .cell[data-day="21"] .cell__sticker,
+  .cell[data-day="24"] .cell__sticker,
+  .cell[data-day="25"] .cell__sticker,
+  .cell[data-day="27"] .cell__sticker,
+  .cell[data-day="30"] .cell__sticker {
+    max-height: calc(100% - 38px) !important;
+  }
+}
+
+/* Узкие одноколоночные ячейки мобильной сетки (20 и 26):
+   тот же зазор под цифрой сверху */
+@media (max-width: 650px) {
+  .cell[data-day="20"] .cell__sticker,
+  .cell[data-day="26"] .cell__sticker {
+    max-height: calc(100% - 38px) !important;
+  }
+}
+
+
+/* ============================================================
+   ФИНАЛЬНЫЕ ПЕРЕОПРЕДЕЛЕНИЯ (стоят в самом конце файла,
+   чтобы гарантированно перебить все предыдущие правила)
+   ============================================================ */
+
+/* 1. Стикер на главной ячейке 31 (data-span="big") — крупнее,
+   прижат к правому нижнему углу, с ограничением по пикселям */
+.cell[data-day="31"] .cell__sticker,
+.cell[data-day="31"] img.cell__sticker,
+.cell[data-span="big"] .cell__sticker,
+.cell--big img {
+  width: 68% !important;
+  height: 85% !important;
+  max-width: 210px !important;
+  max-height: 210px !important;
+  right: 10px !important;
+  bottom: 8px !important;
+}
+
+/* 2. Стикер на ячейке 20 — крупнее, с зазором под цифру дня */
+.cell[data-day="20"] .cell__sticker,
+.cell[data-day="20"] img.cell__sticker {
+  width: 82% !important;
+  height: 82% !important;
+  max-width: calc(100% - 16px) !important;
+  max-height: calc(100% - 34px) !important;
+}
+
+/* 3. Световой блик при наведении — в 3 раза нежнее и прозрачнее,
+   чтобы не перекрывать цвет карточки (альфа 0.15–0.2 вместо 0.85) */
+.cell__glint {
+  opacity: 0;
+  background: radial-gradient(140px 140px at 50% 30%,
+    rgba(255, 250, 235, .18) 0%,
+    rgba(255, 231, 168, .15) 30%,
+    rgba(212, 175, 55, .10) 54%,
+    rgba(255, 255, 255, 0) 76%) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cell:hover .cell__glint {
+    opacity: .65 !important;
+  }
+}
+
+/* ============================================================
+   ЖЁСТКОЕ СКРЫТИЕ СЛУЖЕБНОЙ ПАНЕЛИ ПРОВЕРКИ (атрибут hidden)
+   ------------------------------------------------------------
+   Стоит в самом конце файла, чтобы гарантированно перебить
+   любые предыдущие правила через !important.
+   ============================================================ */
+
+#test-panel[hidden], .test-controls[hidden], [hidden] {
+  display: none !important;
+}
+

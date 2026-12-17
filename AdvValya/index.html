@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFF8F0">
+  <meta name="description" content="Адвент-календарь для Вали — 12 коробочек с сюрпризом, с 20 по 31 декабря">
+  <title>Адвент-календарь для Вали</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Marck+Script&family=Nunito:wght@400;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Падающий снег -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Фоновые «полароидные» фото (рендерится из script.js) -->
+  <div class="bg-photos" id="bg-photos" aria-hidden="true"></div>
+
+  <main class="page">
+    <div class="page__inner">
+
+      <!-- Сцена подарочной коробки: перспектива + 3D-покачивание всей коробки -->
+      <div class="gift-box-stage" id="gift-box-stage">
+        <!-- Динамическая тень под коробкой: смещается в противоположную наклону сторону -->
+        <div class="gift-box__shadow" aria-hidden="true"></div>
+
+        <!-- Подарочная коробка -->
+        <section class="gift-box" id="gift-box" aria-label="Адвент-календарь для Вали">
+
+          <header class="box-lid">
+            <span class="box-lid__flake box-lid__flake--l" aria-hidden="true">❄</span>
+            <div class="box-lid__text">
+              <h1 class="box-lid__title">Адвент-календарь для Вали</h1>
+            </div>
+            <span class="box-lid__flake box-lid__flake--r" aria-hidden="true">❄</span>
+          </header>
+
+          <!-- Асимметричная сетка ячеек (рендерится из data.js) -->
+          <div class="bento-grid" id="grid"></div>
+
+          <footer class="box-foot">
+            <span aria-hidden="true">🤍</span>
+            <span>Каждый день декабря — маленькая радость от меня</span>
+            <span aria-hidden="true">🤍</span>
+          </footer>
+
+        </section>
+      </div>
+
+      <!-- Интерактивная стопка полароидных фото (только на экранах ≤ 768px) -->
+      <section class="photo-stack" id="photo-stack" aria-label="Стопка наших фото">
+        <button type="button" class="photo-stack__pile" id="photo-stack-pile" aria-label="Полистать наши моменты">
+          <!-- Карточки создаются из script.js -->
+        </button>
+        <p class="photo-stack__hint">Нажми на снимок, чтобы полистать наши моменты 🐾</p>
+      </section>
+
+      <!-- Служебная панелька для тестирования: показывается только с ?test=1 в адресе -->
+      <footer class="page-footer" id="page-footer" hidden>
+        <label class="debug-toggle" for="test-mode">
+          <input type="checkbox" id="test-mode">
+          <span>Режим проверки (открыть все)</span>
+        </label>
+        <button type="button" class="reset-btn" id="reset-progress" title="Сбросить открытые коробочки">Сбросить прогресс</button>
+      </footer>
+
+    </div>
+  </main>
+
+  <!-- Всплывающее уведомление -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Модальное окно с подарком -->
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal__backdrop" data-close></div>
+
+    <article class="modal__card" tabindex="-1">
+      <button type="button" class="modal__close" data-close aria-label="Закрыть">×</button>
+
+      <figure class="modal__photo-wrap">
+        <img class="modal__photo" id="modal-photo" alt="" decoding="async">
+        <figcaption class="modal__caption" id="modal-caption"></figcaption>
+      </figure>
+
+      <div class="modal__body">
+        <p class="modal__day" id="modal-day"></p>
+        <h2 class="modal__title" id="modal-title"></h2>
+        <div class="modal__gift" id="modal-gift"></div>
+      </div>
+    </article>
+  </div>
+
+  <!-- Конфетти поверх всего -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

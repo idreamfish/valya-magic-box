@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Заглушка: собачка, день 26">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8F0"/>
+      <stop offset="0.55" stop-color="#F8D7DA"/>
+      <stop offset="1" stop-color="#D8E2DC"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF8F0"/>
+      <stop offset="1" stop-color="#F3E2D6"/>
+    </linearGradient>
+    <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C9A18C"/>
+      <stop offset="1" stop-color="#A17B65"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="600" fill="url(#bg)"/>
+
+  <!-- снег и звёздочки -->
+  <g fill="#FFFFFF" opacity="0.85">
+    <circle cx="90" cy="80" r="5"/><circle cx="200" cy="45" r="3"/><circle cx="330" cy="90" r="4"/>
+    <circle cx="520" cy="60" r="3"/><circle cx="660" cy="100" r="5"/><circle cx="730" cy="50" r="3"/>
+    <circle cx="120" cy="200" r="3"/><circle cx="690" cy="220" r="4"/><circle cx="60" cy="330" r="3"/>
+    <circle cx="750" cy="380" r="3"/><circle cx="150" cy="470" r="4"/><circle cx="640" cy="500" r="3"/>
+  </g>
+  <g fill="#D4AF37" opacity="0.9">
+    <text x="130" y="140" font-size="26">✦</text>
+    <text x="640" y="160" font-size="20">✦</text>
+    <text x="70" y="420" font-size="18">✦</text>
+    <text x="700" y="470" font-size="24">✦</text>
+  </g>
+
+  <!-- пёсик -->
+  <g transform="translate(400 305)">
+    <!-- уши -->
+    <ellipse cx="-132" cy="-32" rx="48" ry="88" fill="url(#ear)" transform="rotate(-20 -132 -32)"/>
+    <ellipse cx="132" cy="-32" rx="48" ry="88" fill="url(#ear)" transform="rotate(20 132 -32)"/>
+    <!-- голова -->
+    <ellipse cx="0" cy="0" rx="148" ry="122" fill="url(#fur)"/>
+    <!-- пятнышко -->
+    <ellipse cx="-86" cy="-58" rx="40" ry="34" fill="#FFF3D1" opacity="0.75" transform="rotate(-18 -86 -58)"/>
+    <!-- глаза -->
+    <circle cx="-52" cy="-16" r="15" fill="#4A3531"/>
+    <circle cx="52" cy="-16" r="15" fill="#4A3531"/>
+    <circle cx="-47" cy="-21" r="5" fill="#FFFFFF"/>
+    <circle cx="57" cy="-21" r="5" fill="#FFFFFF"/>
+    <!-- румянец -->
+    <ellipse cx="-88" cy="34" rx="24" ry="13" fill="#F8D7DA" opacity="0.9"/>
+    <ellipse cx="88" cy="34" rx="24" ry="13" fill="#F8D7DA" opacity="0.9"/>
+    <!-- нос -->
+    <ellipse cx="0" cy="30" rx="24" ry="17" fill="#4A3531"/>
+    <ellipse cx="-7" cy="24" rx="7" ry="4" fill="#FFFFFF" opacity="0.55"/>
+    <!-- улыбка -->
+    <path d="M0 50 q -24 26 -48 10" stroke="#4A3531" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M0 50 q 24 26 48 10" stroke="#4A3531" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <!-- язычок -->
+    <ellipse cx="0" cy="80" rx="16" ry="20" fill="#E5989B"/>
+    <!-- ошейник -->
+    <path d="M-104 96 q 104 56 208 0" stroke="#D4AF37" stroke-width="12" fill="none" stroke-linecap="round"/>
+    <circle cx="0" cy="136" r="9" fill="#D4AF37"/>
+  </g>
+
+  <!-- подпись -->
+  <text x="400" y="554" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#4A3531">26 декабря</text>
+  <text x="400" y="584" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="15" letter-spacing="3" fill="#4A3531" opacity="0.55">ЗАМЕНИТЕ НА images/26.jpg</text>
+</svg>
