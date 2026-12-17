@@ -1258,11 +1258,12 @@ button { font-family: inherit; color: inherit; }
   .cell[data-day="20"] { order: 4;  grid-column: span 1; grid-row: span 1; }
   .cell[data-day="26"] { order: 5;  grid-column: span 1; grid-row: span 1; }
   .cell[data-day="31"] { order: 6;  grid-column: 1 / -1; grid-row: span 2; }
-  .cell[data-day="25"] { order: 7;  grid-column: span 1; grid-row: span 3; }
+  /* Ячейки 25 и 29 поменяны местами: 29 — высокая вертикальная слева, 25 — компактная квадратная внизу */
+  .cell[data-day="29"] { order: 7;  grid-column: span 1; grid-row: span 3; }
   .cell[data-day="28"] { order: 8;  grid-column: span 2; grid-row: span 1; }
   .cell[data-day="27"] { order: 9;  grid-column: span 1; grid-row: span 1; }
   .cell[data-day="24"] { order: 10; grid-column: span 1; grid-row: span 1; }
-  .cell[data-day="29"] { order: 11; grid-column: span 1; grid-row: span 1; }
+  .cell[data-day="25"] { order: 11; grid-column: span 1; grid-row: span 1; }
   .cell[data-day="30"] { order: 12; grid-column: span 1; grid-row: span 1; }
 
   /* Ячейка «31» (data-span="big") — в середине сетки, на все 3 колонки
@@ -1824,6 +1825,20 @@ button { font-family: inherit; color: inherit; }
   .cell[data-day="26"] .cell__sticker {
     max-height: calc(100% - 38px) !important;
   }
+
+  /* Ячейка 29 на мобиле — высокая вертикальная карточка (span 1×3):
+     зевающий стикер растёт по высоте (раньше упирался в ширину узкой колонки) */
+  .cell[data-day="29"] img {
+    width: auto !important;
+    height: 76% !important;
+    max-width: 115% !important;
+    max-height: none !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: 4px !important;
+    transform: translateX(-50%) !important;
+    object-position: bottom center !important;
+  }
 }
 
 
@@ -1882,4 +1897,5 @@ button { font-family: inherit; color: inherit; }
 #test-panel[hidden], .test-controls[hidden], [hidden] {
   display: none !important;
 }
+
 
