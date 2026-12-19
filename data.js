@@ -49,7 +49,7 @@ const ADVENT_DATA = [
       eyebrow: 'Массаж самого красивого личика',
       text: 'С этого дня открываем наш адвент! Бенни и Ричи уже встали на смену и бережно разминают твоё милое личико — а в Pretty Woman Beauty Studio тебя ждут 30 минут настоящего релакса.',
       buttonLabel: 'Забрать подарок',
-      certificateUrl: './certificates/day20-certificate.JPG',
+      certificateUrl: './certificates/day20-certificate.jpg',
       downloadName: 'sertifikat-pretty-woman-20-dekabrya.jpg'
     }
   },
