@@ -34,18 +34,18 @@
     modalDay: document.getElementById('modal-day'),
     modalTitle: document.getElementById('modal-title'),
     modalGift: document.getElementById('modal-gift'),
-    testMode: document.getElementById('test-mode'),
+    openAllBtn: document.getElementById('open-all'),
     resetBtn: document.getElementById('reset-progress'),
     pageFooter: document.getElementById('page-footer')
   };
 
-  /* ---------- Служебная панель (?test=1) ---------- */
+  /* ---------- Служебная панель (?admin_key=7492) ---------- */
 
-  /** Показывать ли панель проверки: только при наличии ?test=1 в адресе. */
-  function isTestPanelEnabled() {
+  /** Показывать ли тестовую панель: только при наличии ?admin_key=7492 в адресе. */
+  function isAdminPanelEnabled() {
     try {
       const params = new URLSearchParams(window.location.search);
-      return params.get('test') === '1';
+      return params.get('admin_key') === '7492';
     } catch (err) {
       return false;
     }
@@ -133,22 +133,39 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
-  /** Устанавливает фото дня с каскадным фолбэком: .jpg → .svg → data-URI. */
-  function setPhotoSrc(img, day) {
+  /**
+   * Устанавливает фото дня с каскадным фолбэком.
+   * Явный путь (item.photo, например 'images/20-massage-dogs.jpg') имеет
+   * приоритет; если его нет — как раньше: .jpg → .svg → data-URI.
+   * Для дня 20 основное фото — images/20.jpeg: при ошибке загрузки
+   * пробуем images/20.jpg, затем .svg → data-URI.
+   */
+  function setPhotoSrc(img, day, explicitSrc) {
+    const firstSrc = typeof explicitSrc === 'string' && explicitSrc
+      ? explicitSrc
+      : 'images/' + day + '.jpg';
     img.dataset.attempt = '0';
     img.onerror = function handleError() {
       const step = Number(img.dataset.attempt || 0);
-      if (step === 0) {
+      if (step === 0 && day === 20 && firstSrc !== 'images/20.jpg') {
+        // Для дня 20 основное фото — images/20.jpeg; при ошибке загрузки
+        // пробуем images/20.jpg, дальше — обычный каскад .svg → data-URI.
+        img.dataset.attempt = '1';
+        img.src = 'images/20.jpg';
+      } else if (step === 0) {
         img.dataset.attempt = '1';
         img.src = 'images/' + day + '.svg';
       } else if (step === 1) {
         img.dataset.attempt = '2';
+        img.src = 'images/' + day + '.svg';
+      } else if (step === 2) {
+        img.dataset.attempt = '3';
         img.src = fallbackDataUri(day);
       } else {
         img.onerror = null;
       }
     };
-    img.src = 'images/' + day + '.jpg';
+    img.src = firstSrc;
   }
 
   /* ---------- Фоновые «полароидные» фото: jpg → png → svg → data-URI ---------- */
@@ -560,7 +577,10 @@
     cell.classList.add('cell--opened');
     cell.classList.remove('cell--locked');
     const thumb = cell.querySelector('.cell__thumb');
-    if (thumb) setPhotoSrc(thumb, day);
+    if (thumb) {
+      const item = byDay.get(day);
+      setPhotoSrc(thumb, day, item && item.photo);
+    }
   }
 
   function refreshLocks() {
@@ -606,6 +626,10 @@
 
   /* ---------- Открытие дня ---------- */
 
+  // Задержка появления модалки после старта разлёта частиц (мс):
+  // сначала салют из лапок и сердечек, потом плавно всплывает карточка.
+  const MODAL_DELAY_AFTER_BURST = 800;
+
   function openDay(day) {
     const item = byDay.get(day);
     const cell = getCell(day);
@@ -615,19 +639,40 @@
       opened.add(day);
       saveOpened();
 
-      // «Створка» открывается, затем проявляется миниатюра и галочка,
-      // а модалка всплывает чуть позже — как только крышка пошла вверх.
+      // Короткий чистый импульс открытия: пружинка по ячейке + золотое
+      // свечение рамки (см. .cell--open-pulse в style.css).
+      pulseCell(cell);
+
+      // Створка растворяется, затем проявляется миниатюра и галочка.
       cell.classList.add('cell--opening');
       setTimeout(() => {
         cell.classList.remove('cell--opening');
         markCellOpened(day);
         refreshLocks();
-      }, 420);
+      }, 220);
 
-      setTimeout(() => showModal(item), 240);
+      // Мощный салют частиц из центра ячейки — только при реальном открытии:
+      // после проверок даты/ночи. Сначала отыгрывает взрыв сердечек/лапок,
+      // и только потом (с задержкой ~800 мс) всплывает модалка.
+      const pt = cellCenter(cell);
+      spawnBurst(pt.x, pt.y);
+
+      setTimeout(() => showModal(item), MODAL_DELAY_AFTER_BURST);
     } else {
       showModal(item);
     }
+  }
+
+  /** Короткий импульс открытия ячейки: soft spring-scale 1 → 1.03 → 1 (260ms). */
+  function pulseCell(cell) {
+    const reduceMotion = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduceMotion) return;
+    cell.classList.remove('cell--open-pulse');
+    void cell.offsetWidth;
+    cell.classList.add('cell--open-pulse');
+    clearTimeout(cell.__pulseTimer);
+    cell.__pulseTimer = setTimeout(() => cell.classList.remove('cell--open-pulse'), 320);
   }
 
 
@@ -641,6 +686,65 @@
       .replace(/"/g, '&quot;');
   }
 
+  /**
+   * Скачать файл по URL: fetch → Blob → временная <a download>.
+   * Если fetch/Blob недоступны или запрос не удался — fallback на обычную
+   * ссылку <a download href="…">.
+   */
+  function downloadFile(url, filename) {
+    const nameFromUrl = (() => {
+      try {
+        const clean = String(url).split(/[?#]/)[0];
+        return clean.substring(clean.lastIndexOf('/') + 1) || 'file';
+      } catch (err) {
+        return 'file';
+      }
+    })();
+    const downloadName = filename || nameFromUrl || 'file';
+
+    const fallback = () => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = downloadName;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 0);
+    };
+
+    if (typeof fetch !== 'function' || typeof Blob === 'undefined' ||
+        typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      fallback();
+      return;
+    }
+
+    fetch(url, { credentials: 'same-origin' })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.blob();
+      })
+      .then((blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = downloadName;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          if (a.parentNode) a.parentNode.removeChild(a);
+          URL.revokeObjectURL(objectUrl);
+        }, 0);
+      })
+      .catch(() => {
+        fallback();
+      });
+  }
+
   function renderGift(item) {
     const g = item.gift || {};
     els.modalGift.innerHTML = '';
@@ -650,8 +754,8 @@
       cert.className = 'cert';
       cert.innerHTML =
         '<div class="cert__inner">' +
-          '<p class="cert__eyebrow">Подарочный сертификат для Вали</p>' +
-          '<h3 class="cert__title">' + esc(item.title || '') + '</h3>' +
+          '<p class="cert__eyebrow">' + esc(g.eyebrow || 'Подарочный сертификат для Вали') + '</p>' +
+          (g.title ? '<h3 class="cert__title">' + esc(g.title) + '</h3>' : '') +
           '<div class="cert__ornament" aria-hidden="true">✦</div>' +
           '<p class="cert__text">' + esc(g.text || '') + '</p>' +
           (g.code ? '<p class="cert__code">' + esc(g.code) + '</p>' : '') +
@@ -669,6 +773,10 @@
         setTimeout(() => {
           confetti.burst(window.innerWidth / 2, window.innerHeight * 0.3, 90);
         }, 180);
+        // Если у дня задан файл сертификата — запускаем его скачивание.
+        if (g.certificateUrl) {
+          downloadFile(g.certificateUrl, g.downloadName);
+        }
         btn.disabled = true;
         btn.textContent = 'Подарок твой ✨';
       });
@@ -692,10 +800,15 @@
     lastFocused = document.activeElement;
 
     els.modalTitle.textContent = item.title || '';
-    els.modalDay.textContent = 'День ' + item.day + ' · ' + item.day + ' декабря';
+    // Бейдж «День N · N декабря» показываем только для дней, отличных от 20-го
+    // (у карточки 20 декабря он не нужен).
+    els.modalDay.hidden = item.day === 20;
+    els.modalDay.textContent = item.day === 20
+      ? ''
+      : 'День ' + item.day + ' · ' + item.day + ' декабря';
     els.modalCaption.textContent = item.caption || '';
     els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
-    setPhotoSrc(els.modalPhoto, item.day);
+    setPhotoSrc(els.modalPhoto, item.day, item.photo);
     renderGift(item);
 
     els.modal.hidden = false;
@@ -1374,141 +1487,129 @@
     });
   }
 
-  /* ---------- Разлёт крошечных частиц при коротком тапе (≤ 768px) ----------
-     Раньше след из 🐾/❤️/✨ рисовался на touchmove по всему экрану (мешал
-     скроллу). Теперь частиц нет при движении пальца: только в момент
-     короткого нажатия (click) в точке клика появляется 5–6 частиц, которые
-     аккуратно разлетаются в стороны и тают.
+  /* ---------- Разлёт частиц при клике/открытии ячейки (ПК и мобильные) ----------
+     Из центра нажатой ячейки календаря (getBoundingClientRect) высыпается
+     мощный салют: 40–50 частиц (❤️ 💗 🐾 ✨) круговым разлётом во все стороны
+     с увеличенным радиусом, лёгким вращением и плавным затуханием 1.1–1.7s.
+     Слой .tap-burst — position: fixed с z-index выше модалки, pointer-events: none.
      ------------------------------------------------------------ */
 
-  function initTapBurst() {
-    const mq = window.matchMedia('(max-width: ' + STACK_MOBILE_MAX + 'px)');
+  /** Слой частиц (один на страницу, создаётся лениво). */
+  function ensureBurstLayer() {
+    let layer = document.querySelector('.tap-burst');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.className = 'tap-burst';
+      layer.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(layer);
+    }
+    return layer;
+  }
 
+  /** Мощный салют из точки (cx, cy): 40–50 символов круговым разлётом. */
+  function spawnBurst(cx, cy) {
     const reduceMotion = !!(window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (reduceMotion) return;
 
-    const SYMBOLS = ['🐾', '❤️', '✨'];
-    const LIFE = 720;             // длительность полёта частицы, мс
-    const SPREAD_MIN = 26;        // минимальная дистанция разлёта, px
-    const SPREAD_MAX = 46;        // максимальная дистанция разлёта, px
+    const host = ensureBurstLayer();
+    const SYMBOLS = ['❤️', '💗', '🐾', '✨'];
+    const count = 40 + Math.floor(Math.random() * 11);         // 40..50
 
-    let layer = null;
-    let symbolIdx = 0;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement('span');
+      p.className = 'tap-burst__particle';
+      p.textContent = SYMBOLS[i % SYMBOLS.length];
 
-    function ensureLayer() {
-      if (!layer) {
-        layer = document.createElement('div');
-        layer.className = 'tap-burst';
-        layer.setAttribute('aria-hidden', 'true');
-        layer.style.cssText =
-          'position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:visible;';
-        document.body.appendChild(layer);
-      }
-      return layer;
-    }
+      // Круговой разлёт на 360° с небольшим «дыханием» вокруг равномерного
+      // распределения, чтобы частицы не слипались в кучу.
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const speed = 0.7 + Math.random() * 0.7;                  // разная скорость
+      // Радиус разлёта увеличен: 120..250 px, чуть сжат по вертикали,
+      // чтобы салют читался как «взрыв» из центра ячейки.
+      const dist = (120 + Math.random() * 130) * speed;
+      const dx = cos * dist;
+      const dy = sin * dist * 0.88 - 18;                         // лёгкий подъём
 
-    /** Порция частиц: 5–6 крошечных 🐾/❤️/✨ разлетаются «звёздочкой» из (x, y). */
-    function burst(x, y) {
-      if (!mq.matches) return;
-      const host = ensureLayer();
-      const count = 5 + Math.floor(Math.random() * 2);          // 5 или 6
+      // Лёгкое вращение: небольшие углы + случайное направление.
+      const rot = (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 95);
+      const size = 14 + Math.random() * 14;                     // 14–28 px
+      const duration = 1.1 + Math.random() * 0.6;               // 1.1–1.7 s
+      const delay = Math.random() * 70;                         // 0–70 мс
 
-      for (let i = 0; i < count; i++) {
-        const p = document.createElement('span');
-        p.className = 'tap-burst__particle';
-        p.textContent = SYMBOLS[symbolIdx % SYMBOLS.length];
-        symbolIdx += 1;
+      p.style.cssText =
+        'left:' + cx.toFixed(1) + 'px;' +
+        'top:' + cy.toFixed(1) + 'px;' +
+        'font-size:' + size.toFixed(1) + 'px;';
 
-        // Направление — равномерно по кругу, с лёгким «дыханием» случайности.
-        const angle = (Math.PI * 2 * i) / count +
-          (Math.random() - 0.5) * 0.5 - Math.PI / 2;
-        const dist = SPREAD_MIN + Math.random() * (SPREAD_MAX - SPREAD_MIN);
-        const dx = Math.cos(angle) * dist;
-        const dy = Math.sin(angle) * dist;
-        const rot = (Math.random() - 0.5) * 36;                  // ±18deg
-        const size = 12 + Math.random() * 5;                     // 12–17px
-        const delay = Math.random() * 60;                        // 0–60 мс
+      host.appendChild(p);
 
-        p.style.cssText =
-          'position:fixed;' +
-          'left:' + x.toFixed(1) + 'px;' +
-          'top:' + y.toFixed(1) + 'px;' +
-          'font-size:' + size.toFixed(1) + 'px;' +
-          'line-height:1;' +
-          'pointer-events:none;' +
-          'will-change:transform,opacity;' +
-          'user-select:none;-webkit-user-select:none;';
-
-        host.appendChild(p);
-
-        if (typeof p.animate === 'function') {
-          // WAAPI: сжатый старт → разлёт по сторонам → плавное растворение.
-          const anim = p.animate([
-            {
-              transform: 'translate(-50%, -50%) translate(0px, 0px) rotate(0deg) scale(.8)',
-              opacity: 0
-            },
-            {
-              transform: 'translate(-50%, -50%) translate(' +
-                (dx * 0.4).toFixed(1) + 'px, ' + (dy * 0.4).toFixed(1) + 'px) rotate(' +
-                (rot * 0.4).toFixed(1) + 'deg) scale(1)',
-              opacity: 1,
-              offset: 0.3
-            },
-            {
-              transform: 'translate(-50%, -50%) translate(' +
-                dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) rotate(' +
-                rot.toFixed(1) + 'deg) scale(.7)',
-              opacity: 0
-            }
-          ], {
-            duration: LIFE,
-            delay: delay,
-            easing: 'cubic-bezier(.22,.8,.3,1)',
-            fill: 'forwards'
-          });
-          anim.onfinish = () => { if (p.parentNode) p.parentNode.removeChild(p); };
-        } else {
-          // Резерв (если WAAPI недоступен): частица просто тает на месте.
-          p.style.opacity = '1';
-          p.style.transform = 'translate(-50%, -50%)';
-          requestAnimationFrame(() => {
-            p.style.transition = 'opacity ' + LIFE + 'ms ease-out';
-            p.style.opacity = '0';
-          });
-          setTimeout(() => {
-            if (p.parentNode) p.parentNode.removeChild(p);
-          }, LIFE + delay + 80);
-        }
+      if (typeof p.animate === 'function') {
+        const anim = p.animate([
+          {
+            transform: 'translate(-50%, -50%) translate(0px, 0px) rotate(0deg) scale(.3)',
+            opacity: 0
+          },
+          {
+            transform: 'translate(-50%, -50%) translate(' +
+              (dx * 0.55).toFixed(1) + 'px, ' + (dy * 0.55).toFixed(1) + 'px) rotate(' +
+              (rot * 0.5).toFixed(1) + 'deg) scale(1.15)',
+            opacity: 1,
+            offset: 0.28
+          },
+          {
+            transform: 'translate(-50%, -50%) translate(' +
+              dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) rotate(' +
+              rot.toFixed(1) + 'deg) scale(.5)',
+            opacity: 0
+          }
+        ], {
+          duration: duration * 1000,
+          delay: delay,
+          easing: 'cubic-bezier(.16,.7,.28,1)',
+          fill: 'both'
+        });
+        anim.onfinish = () => { if (p.parentNode) p.parentNode.removeChild(p); };
+      } else {
+        // Резерв без WAAPI: частица тает на месте.
+        p.style.transform = 'translate(-50%, -50%)';
+        requestAnimationFrame(() => {
+          p.style.transition = 'opacity ' + Math.round(duration * 1000) + 'ms ease-out';
+          p.style.opacity = '0';
+        });
+        setTimeout(() => {
+          if (p.parentNode) p.parentNode.removeChild(p);
+        }, duration * 1000 + delay + 80);
       }
     }
+  }
 
-    /** Точка клика; если координат нет (например, программный click) — центр элемента. */
-    function pointOf(e, el) {
-      const hasPoint = typeof e.clientX === 'number' && typeof e.clientY === 'number' &&
-        (e.clientX !== 0 || e.clientY !== 0);
-      if (hasPoint) return { x: e.clientX, y: e.clientY };
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }
+  /** Точка клика; если координат нет (например, программный click) — центр элемента. */
+  function pointOf(e, el) {
+    const hasPoint = typeof e.clientX === 'number' && typeof e.clientY === 'number' &&
+      (e.clientX !== 0 || e.clientY !== 0);
+    if (hasPoint) return { x: e.clientX, y: e.clientY };
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
 
-    // Короткое нажатие по ячейке календаря.
-    if (els.grid) {
-      els.grid.addEventListener('click', (e) => {
-        const cell = e.target.closest('.cell');
-        if (!cell) return;
-        const pt = pointOf(e, cell);
-        burst(pt.x, pt.y);
-      });
-    }
+  /** Центр нажатой ячейки календаря (getBoundingClientRect). */
+  function cellCenter(cell) {
+    const r = cell.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
 
-    // Короткое нажатие по стопке полароидных фото внизу.
+  function initTapBurst() {
+    // Короткое нажатие по стопке полароидных фото внизу (мобильный вариант).
+    // Частицы при клике по ячейкам календаря вызываются из openDay() — только
+    // при реальном открытии (после проверок даты и ночного режима).
     const pile = document.getElementById('photo-stack-pile');
     if (pile) {
       pile.addEventListener('click', (e) => {
         const pt = pointOf(e, pile);
-        burst(pt.x, pt.y);
+        spawnBurst(pt.x, pt.y);
       });
     }
   }
@@ -1549,25 +1650,31 @@
       if (e.key === 'Escape' && els.modal && !els.modal.hidden) closeModal();
     });
 
-    // Режим проверки
-    els.testMode.addEventListener('change', () => {
-      testMode = els.testMode.checked;
-      refreshLocks();
-      if (testMode) {
-        showToast('Режим проверки включён — все коробочки можно открыть ✨');
-      }
-    });
-
-    // Сброс прогресса
-    els.resetBtn.addEventListener('click', () => {
-      opened.clear();
-      saveOpened();
-      els.grid.querySelectorAll('.cell').forEach((cell) => {
-        cell.classList.remove('cell--opened');
+    // «Открыть все»: снимает календарную и ночную блокировку на текущую сессию
+    if (els.openAllBtn) {
+      els.openAllBtn.addEventListener('click', () => {
+        testMode = true;
+        refreshLocks();
+        showToast('Все коробочки разблокированы на эту сессию ✨');
       });
-      refreshLocks();
-      showToast('Прогресс сброшен — коробочки снова закрыты ❄️');
-    });
+    }
+
+    // Сброс прогресса: очищаем сохранённое состояние в localStorage и обновляем отображение
+    if (els.resetBtn) {
+      els.resetBtn.addEventListener('click', () => {
+        opened.clear();
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) {
+          /* приватный режим — просто игнорируем */
+        }
+        els.grid.querySelectorAll('.cell').forEach((cell) => {
+          cell.classList.remove('cell--opened');
+        });
+        refreshLocks();
+        showToast('Прогресс сброшен — коробочки снова закрыты ❄️');
+      });
+    }
   }
 
   /* ---------- Старт ---------- */
@@ -1587,10 +1694,10 @@
     bindEvents();
     initBoxPhysics();
 
-    // Служебная панель «Режим проверки» / «Сбросить прогресс»
-    // скрыта по умолчанию и появляется только с ?test=1 в URL.
+    // Служебная тестовая панель скрыта по умолчанию и появляется только
+    // с ?admin_key=7492 в URL.
     if (els.pageFooter) {
-      els.pageFooter.hidden = !isTestPanelEnabled();
+      els.pageFooter.hidden = !isAdminPanelEnabled();
     }
 
     initSnow();

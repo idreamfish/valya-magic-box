@@ -60,12 +60,9 @@
         <p class="photo-stack__hint">Нажми на снимок, чтобы полистать наши моменты 🐾</p>
       </section>
 
-      <!-- Служебная панелька для тестирования: показывается только с ?test=1 в адресе -->
+      <!-- Служебная тестовая панель: скрыта по умолчанию, показывается только с ?admin_key=7492 в адресе -->
       <footer class="page-footer" id="page-footer" hidden>
-        <label class="debug-toggle" for="test-mode">
-          <input type="checkbox" id="test-mode">
-          <span>Режим проверки (открыть все)</span>
-        </label>
+        <button type="button" class="reset-btn" id="open-all" title="Снять календарную и ночную блокировку на текущую сессию">Открыть все</button>
         <button type="button" class="reset-btn" id="reset-progress" title="Сбросить открытые коробочки">Сбросить прогресс</button>
       </footer>
 

@@ -5,6 +5,9 @@
 
    Поля одного дня:
      day      — число декабря (20 … 31)
+     photo    — (необязательно) явный путь к главному фото дня,
+                например 'images/20.jpg'.
+                Если не указан — берётся images/<day>.jpg
      tint     — оттенок ячейки: 'rose' | 'cream' | 'dusty' | 'sage' | 'gold'
      span     — размер ячейки для мобильной сетки: 'single' | 'wide' | 'tall' | 'big'
                 (на десктопе позиции заданы в style.css по data-day)
@@ -18,6 +21,13 @@
                     text              — описание подарка
                     buttonLabel       — текст кнопки (по умолчанию «Забрать подарок»)
                     code              — номер/шифр сертификата (необязательно)
+                    certificateUrl    — (необязательно) путь к файлу сертификата,
+                                        например './certificates/day20-certificate.pdf'.
+                                        Если указан — кнопка скачивает этот файл
+                                        (вместо прежнего поведения с конфетти).
+                    downloadName      — (необязательно) имя файла при скачивании,
+                                        например 'sertifikat-pretty-woman-20-dekabrya.pdf'.
+                                        Если не указано — берётся имя из certificateUrl.
 
    Фотографии лежат в папке images/ : 20.jpg, 21.jpg … 31.jpg
    (пока там заглушки .svg — как только вы положите .jpg, он подхватится сам).
@@ -30,12 +40,17 @@ const ADVENT_DATA = [
     day: 20,
     tint: 'rose',
     span: 'single',
-    title: 'ЖУК УХОДИ ЕЩЕ РАНО',
-    caption: 'ЖУК УХОДИ ЕЩЕ РАНО',
+    photo: 'images/20.jpeg',
+    title: 'Массаж лица: лапки в деле 🐾',
+    caption: '',
     gift: {
-      type: 'text',
-      text: 'ЖУК УХОДИ ЕЩЕ РАНО',
-      sign: 'ЖУК УХОДИ ЕЩЕ РАНО'
+      type: 'certificate',
+      title: null,
+      eyebrow: 'Массаж самого красивого личика',
+      text: 'С этого дня открываем наш адвент! Бенни и Ричи уже встали на смену и бережно разминают твоё милое личико — а в Pretty Woman Beauty Studio тебя ждут 30 минут настоящего релакса.',
+      buttonLabel: 'Забрать подарок',
+      certificateUrl: './certificates/day20-certificate.jpg',
+      downloadName: 'sertifikat-pretty-woman-20-dekabrya.jpg'
     }
   },
 
