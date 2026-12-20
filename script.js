@@ -828,6 +828,7 @@
 
   /** Рукописная фраза в самом низу карточки дня (вне рамки подарка). */
   const HANDWRITING_TEXT = 'Выбирай день с умом 😉';
+  const HANDWRITING_DAY = 21;      // фраза показывается только для 21-го дня
   const HANDWRITING_TYPE_MS = 65;   // ~55–75 мс на символ
   const HANDWRITING_CURSOR_HIDE_MS = 1500; // курсор скрывается через ~1.5s после печати
   let handwritingTimer = null;      // setInterval печати
@@ -836,7 +837,7 @@
   /**
    * Создаёт элемент в самом конце .modal__card (вне рамки подарка) и держит
    * в нём два слоя: .modal-handwriting__text (печатаемый текст) + курсор
-   * (.modal-handwriting::after). Показывается для всех открытых карточек.
+   * (.modal-handwriting::after). Показывается только для 21-го дня.
    */
   function ensureModalHandwriting() {
     if (els.modalHandwriting || !els.modalCard) return;
@@ -853,6 +854,24 @@
 
     els.modalCard.appendChild(note);
     els.modalHandwriting = note;
+  }
+
+  /**
+   * Показывает/скрывает рукописную фразу и метку дня на карточке:
+   * атрибут data-day на .modal__card управляет видимостью через style.css.
+   */
+  function setHandwritingDay(day) {
+    if (els.modalCard) {
+      els.modalCard.setAttribute('data-day', String(day));
+    }
+    if (!els.modalHandwriting) return;
+    const isHandwritingDay = day === HANDWRITING_DAY;
+    els.modalHandwriting.classList.toggle('is-visible', isHandwritingDay);
+    if (!isHandwritingDay) {
+      stopHandwritingTyping();
+      const textEl = els.modalHandwriting.querySelector('.modal-handwriting__text');
+      if (textEl) textEl.textContent = '';
+    }
   }
 
   /** Останавливает печать и снимает курсор (вызывается при закрытии/переоткрытии). */
@@ -877,6 +896,10 @@
   function startHandwritingTyping() {
     stopHandwritingTyping();
     if (!els.modalHandwriting) return;
+
+    // Фраза печатается только для 21-го дня.
+    const cardDay = Number(els.modalCard && els.modalCard.getAttribute('data-day'));
+    if (cardDay !== HANDWRITING_DAY) return;
 
     const textEl = els.modalHandwriting.querySelector('.modal-handwriting__text') ||
       els.modalHandwriting;
@@ -926,6 +949,7 @@
     els.modalCaption.textContent = item.caption || '';
     els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
     setPhotoSrc(els.modalPhoto, item.day, item.photo);
+    setHandwritingDay(item.day);
     renderGift(item);
 
     els.modal.hidden = false;

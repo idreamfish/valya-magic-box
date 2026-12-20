@@ -824,8 +824,11 @@ button { font-family: inherit; color: inherit; }
   to   { opacity: 1; transform: scale(1); }
 }
 
-/* Рукописная фраза в самом низу карточки дня (вне рамки подарка) */
+/* Рукописная фраза в самом низу карточки дня (вне рамки подарка).
+   Показывается только для 21-го дня: карточка получает data-day="21"
+   (script.js), а элемент — класс .is-visible. По умолчанию скрыта. */
 .modal-handwriting {
+  display: none;
   margin-top: 12px;
   text-align: center;
   font-size: 20px;
@@ -833,6 +836,10 @@ button { font-family: inherit; color: inherit; }
   color: #7a5c52;
   transform: rotate(-1.5deg);
   min-height: 1.2em;            /* карточка не «прыгает», пока текст печатается */
+}
+
+.modal__card[data-day="21"] .modal-handwriting.is-visible {
+  display: block;
 }
 
 /* Курсор «печатающей машинки»: показывается только во время печати (.is-typing),
