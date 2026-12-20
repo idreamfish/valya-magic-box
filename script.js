@@ -585,7 +585,7 @@
         '<span class="cell__glint" aria-hidden="true"></span>' +
         '<span class="cell__snow" aria-hidden="true">❄</span>' +
         (isBig ? '<span class="cell__snow cell__snow--alt" aria-hidden="true">✦</span>' : '') +
-        '<span class="cell__day" hidden aria-hidden="true"></span>' +
+        '<span class="cell__day">' + item.day + '</span>' +
         (isBig ? '<span class="cell__ny">С Новым годом!</span>' : '') +
         '<span class="cell__check" aria-hidden="true">✓</span>' +
         '<span class="cell__flap" aria-hidden="true"></span>';
