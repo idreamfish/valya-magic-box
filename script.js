@@ -34,6 +34,7 @@
     modalDay: document.getElementById('modal-day'),
     modalTitle: document.getElementById('modal-title'),
     modalGift: document.getElementById('modal-gift'),
+    modalHandwriting: document.getElementById('modal-handwriting'),
     openAllBtn: document.getElementById('open-all'),
     resetBtn: document.getElementById('reset-progress'),
     pageFooter: document.getElementById('page-footer')
@@ -133,39 +134,70 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
+  /** Расширения, среди которых ищется фото дня (по порядку). */
+  const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+  /** Пары «зеркальных» расширений для страховки при ошибке загрузки: .jpeg ↔ .jpg. */
+  const PHOTO_EXT_PAIRS = { '.jpeg': '.jpg', '.jpg': '.jpeg' };
+
+  /**
+   * Отбрасывает расширение файла: 'images/20.jpeg' → 'images/20'.
+   * (последняя точка в имени, а не в папке — строка после последнего '/')
+   */
+  function stripPhotoExt(src) {
+    const slash = src.lastIndexOf('/');
+    const head = slash === -1 ? '' : src.slice(0, slash + 1);
+    const name = slash === -1 ? src : src.slice(slash + 1);
+    const dot = name.lastIndexOf('.');
+    return head + (dot > 0 ? name.slice(0, dot) : name);
+  }
+
   /**
    * Устанавливает фото дня с каскадным фолбэком.
-   * Явный путь (item.photo, например 'images/20-massage-dogs.jpg') имеет
-   * приоритет; если его нет — как раньше: .jpg → .svg → data-URI.
-   * Для дня 20 основное фото — images/20.jpeg: при ошибке загрузки
-   * пробуем images/20.jpg, затем .svg → data-URI.
+   * Явный путь (item.photo, например 'images/20.jpeg') имеет приоритет.
+   * При ошибке загрузки (404 и т.п.) пробуем то же имя с другими
+   * расширениями: .jpg → .jpeg → .png → .webp, затем .svg → data-URI.
+   * Страховка .jpeg ↔ .jpg: парное расширение проверяется первым
+   * (каждое расширение пробуется не более одного раза — цикла нет).
    */
   function setPhotoSrc(img, day, explicitSrc) {
     const firstSrc = typeof explicitSrc === 'string' && explicitSrc
       ? explicitSrc
       : 'images/' + day + '.jpg';
-    img.dataset.attempt = '0';
+    const baseSrc = stripPhotoExt(firstSrc);
+    const lowerSrc = firstSrc.toLowerCase();
+    const firstExt = PHOTO_EXTENSIONS.filter((ext) => lowerSrc.endsWith(ext)).pop() || '';
+    const chain = [firstSrc];
+
+    // Страховка по расширению: для .jpeg первым делом пробуем .jpg и наоборот.
+    if (PHOTO_EXT_PAIRS[firstExt] && !lowerSrc.endsWith(PHOTO_EXT_PAIRS[firstExt])) {
+      chain.push(baseSrc + PHOTO_EXT_PAIRS[firstExt]);
+    }
+
+    // То же имя файла с остальными расширениями: .jpg → .jpeg → .png → .webp.
+    PHOTO_EXTENSIONS.forEach((ext) => {
+      const candidate = baseSrc + ext;
+      if (!lowerSrc.endsWith(ext) && chain.indexOf(candidate) === -1) {
+        chain.push(candidate);
+      }
+    });
+
+    // И только потом — старый каскад .svg → data-URI.
+    chain.push('images/' + day + '.svg', fallbackDataUri(day));
+
+    let step = 0;
     img.onerror = function handleError() {
-      const step = Number(img.dataset.attempt || 0);
-      if (step === 0 && day === 20 && firstSrc !== 'images/20.jpg') {
-        // Для дня 20 основное фото — images/20.jpeg; при ошибке загрузки
-        // пробуем images/20.jpg, дальше — обычный каскад .svg → data-URI.
-        img.dataset.attempt = '1';
-        img.src = 'images/20.jpg';
-      } else if (step === 0) {
-        img.dataset.attempt = '1';
-        img.src = 'images/' + day + '.svg';
-      } else if (step === 1) {
-        img.dataset.attempt = '2';
-        img.src = 'images/' + day + '.svg';
-      } else if (step === 2) {
-        img.dataset.attempt = '3';
-        img.src = fallbackDataUri(day);
+      step += 1;
+      if (step < chain.length) {
+        img.src = chain[step];
+        img.dataset.attempt = String(step);
       } else {
+        // Цикл остановлен: снимаем обработчик, чтобы не было бесконечной перезагрузки.
         img.onerror = null;
       }
     };
-    img.src = firstSrc;
+    img.src = chain[0];
+    img.dataset.attempt = String(step);
   }
 
   /* ---------- Фоновые «полароидные» фото: jpg → png → svg → data-URI ---------- */
@@ -553,7 +585,7 @@
         '<span class="cell__glint" aria-hidden="true"></span>' +
         '<span class="cell__snow" aria-hidden="true">❄</span>' +
         (isBig ? '<span class="cell__snow cell__snow--alt" aria-hidden="true">✦</span>' : '') +
-        '<span class="cell__day">' + item.day + '</span>' +
+        '<span class="cell__day" hidden aria-hidden="true"></span>' +
         (isBig ? '<span class="cell__ny">С Новым годом!</span>' : '') +
         '<span class="cell__check" aria-hidden="true">✓</span>' +
         '<span class="cell__flap" aria-hidden="true"></span>';
@@ -789,8 +821,94 @@
     letter.innerHTML =
       '<span class="letter__flake" aria-hidden="true">❄</span>' +
       '<p class="letter__text">' + esc(g.text || '') + '</p>' +
+      (g.note ? '<p class="gift-note">' + esc(g.note) + '</p>' : '') +
       (g.sign ? '<p class="letter__sign">' + esc(g.sign) + '</p>' : '');
     els.modalGift.appendChild(letter);
+  }
+
+  /** Рукописная фраза в самом низу карточки дня (вне рамки подарка). */
+  const HANDWRITING_TEXT = 'Выбирай день с умом 😉';
+  const HANDWRITING_TYPE_MS = 65;   // ~55–75 мс на символ
+  const HANDWRITING_CURSOR_HIDE_MS = 1500; // курсор скрывается через ~1.5s после печати
+  let handwritingTimer = null;      // setInterval печати
+  let handwritingCursorTimer = null; // таймер снятия курсора после печати
+
+  /**
+   * Создаёт элемент в самом конце .modal__card (вне рамки подарка) и держит
+   * в нём два слоя: .modal-handwriting__text (печатаемый текст) + курсор
+   * (.modal-handwriting::after). Показывается для всех открытых карточек.
+   */
+  function ensureModalHandwriting() {
+    if (els.modalHandwriting || !els.modalCard) return;
+
+    const note = document.createElement('div');
+    note.className = 'modal-handwriting';
+    note.id = 'modal-handwriting';
+    note.setAttribute('aria-label', HANDWRITING_TEXT);
+
+    const text = document.createElement('span');
+    text.className = 'modal-handwriting__text';
+    text.setAttribute('aria-hidden', 'true');
+    note.appendChild(text);
+
+    els.modalCard.appendChild(note);
+    els.modalHandwriting = note;
+  }
+
+  /** Останавливает печать и снимает курсор (вызывается при закрытии/переоткрытии). */
+  function stopHandwritingTyping() {
+    if (handwritingTimer !== null) {
+      clearInterval(handwritingTimer);
+      handwritingTimer = null;
+    }
+    if (handwritingCursorTimer !== null) {
+      clearTimeout(handwritingCursorTimer);
+      handwritingCursorTimer = null;
+    }
+    if (els.modalHandwriting) {
+      els.modalHandwriting.classList.remove('is-typing');
+    }
+  }
+
+  /**
+   * Печатает фразу по символам (~65 мс на символ). Сбрасывает прошлый таймер,
+   * поэтому безопасно вызывать при каждом открытии/переоткрытии модалки.
+   */
+  function startHandwritingTyping() {
+    stopHandwritingTyping();
+    if (!els.modalHandwriting) return;
+
+    const textEl = els.modalHandwriting.querySelector('.modal-handwriting__text') ||
+      els.modalHandwriting;
+    const chars = Array.from(HANDWRITING_TEXT); // корректно режет эмодзи на кодовые точки
+
+    // Уважение к «уменьшить движение»: показываем сразу весь текст.
+    const reduceMotion = !!(window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduceMotion) {
+      textEl.textContent = HANDWRITING_TEXT;
+      return;
+    }
+
+    textEl.textContent = '';
+    els.modalHandwriting.classList.add('is-typing');
+
+    let i = 0;
+    handwritingTimer = setInterval(() => {
+      i += 1;
+      textEl.textContent = chars.slice(0, i).join('');
+      if (i >= chars.length) {
+        clearInterval(handwritingTimer);
+        handwritingTimer = null;
+        // Курсор ещё чуть-чуть мигает и скрывается через ~1.5s после печати.
+        handwritingCursorTimer = setTimeout(() => {
+          handwritingCursorTimer = null;
+          if (els.modalHandwriting) {
+            els.modalHandwriting.classList.remove('is-typing');
+          }
+        }, HANDWRITING_CURSOR_HIDE_MS);
+      }
+    }, HANDWRITING_TYPE_MS);
   }
 
   let lastFocused = null;
@@ -800,12 +918,11 @@
     lastFocused = document.activeElement;
 
     els.modalTitle.textContent = item.title || '';
-    // Бейдж «День N · N декабря» показываем только для дней, отличных от 20-го
-    // (у карточки 20 декабря он не нужен).
-    els.modalDay.hidden = item.day === 20;
-    els.modalDay.textContent = item.day === 20
-      ? ''
-      : 'День ' + item.day + ' · ' + item.day + ' декабря';
+    // Плашка «День N · N декабря» убрана из карточки: скрываем её полностью.
+    if (els.modalDay) {
+      els.modalDay.hidden = true;
+      els.modalDay.textContent = '';
+    }
     els.modalCaption.textContent = item.caption || '';
     els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
     setPhotoSrc(els.modalPhoto, item.day, item.photo);
@@ -819,6 +936,8 @@
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         els.modal.classList.add('modal--open');
+        // Печать рукописной фразы — после появления карточки.
+        startHandwritingTyping();
         try { els.modalCard.focus({ preventScroll: true }); } catch (err) { /* нет поддержки */ }
       });
     });
@@ -828,6 +947,7 @@
     if (!els.modal || els.modal.hidden) return;
     els.modal.classList.remove('modal--open');
     document.body.classList.remove('no-scroll');
+    stopHandwritingTyping();
     setTimeout(() => {
       els.modal.hidden = true;
       if (lastFocused && typeof lastFocused.focus === 'function') {
@@ -1684,6 +1804,7 @@
     initBgPhotos();
     initPhotoStack();
     initTapBurst();
+    ensureModalHandwriting();
 
     // Восстанавливаем открытые ячейки
     opened.forEach((day) => {

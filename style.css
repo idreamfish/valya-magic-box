@@ -401,6 +401,12 @@ button { font-family: inherit; color: inherit; }
   text-shadow: none;
 }
 
+/* Цифра дня / плашка даты убрана из ячеек — скрываем без пустого зазора */
+.cell__day,
+.cell__day[hidden] {
+  display: none !important;
+}
+
 .cell[data-span="tall"] .cell__day { font-size: clamp(34px, 5vw, 60px); }
 
 .cell[data-span="big"] {
@@ -795,6 +801,13 @@ button { font-family: inherit; color: inherit; }
 
 .modal__day[hidden] { display: none; }
 
+/* Плашка «День N · N декабря» убрана: скрываем её без пустого зазора */
+.modal__day {
+  display: none !important;
+  margin: 0;
+  padding: 0;
+}
+
 .modal__title {
   margin: 8px 0 0;
   font-family: 'Playfair Display', Georgia, serif;
@@ -813,6 +826,42 @@ button { font-family: inherit; color: inherit; }
 @keyframes modalReveal {
   from { opacity: 0; transform: scale(.9); }
   to   { opacity: 1; transform: scale(1); }
+}
+
+/* Рукописная фраза в самом низу карточки дня (вне рамки подарка) */
+.modal-handwriting {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 20px;
+  font-family: 'Caveat', 'Marck Script', 'Pacifico', cursive;
+  color: #7a5c52;
+  transform: rotate(-1.5deg);
+  min-height: 1.2em;            /* карточка не «прыгает», пока текст печатается */
+}
+
+/* Курсор «печатающей машинки»: показывается только во время печати (.is-typing),
+   плавно гаснет и исчезает через ~1.5s после окончания (класс снимает script.js) */
+.modal-handwriting::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+
+.modal-handwriting.is-typing::after {
+  opacity: .85;
+  animation: handwritingCaret 1s steps(1, end) infinite;
+}
+
+@keyframes handwritingCaret {
+  0%, 49%   { opacity: .85; }
+  50%, 100% { opacity: 0; }
 }
 
 
@@ -854,6 +903,15 @@ button { font-family: inherit; color: inherit; }
   line-height: 1.65;
   color: var(--text);
   white-space: pre-line;
+}
+
+.gift-note {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.72;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-style: italic;
 }
 
 .letter__sign {
@@ -1452,6 +1510,8 @@ button { font-family: inherit; color: inherit; }
   .modal--open .modal__day,
   .modal--open .modal__title,
   .modal--open .modal__gift { animation: none; }
+  .modal-handwriting { animation: none; }
+  .modal-handwriting::after { animation: none; opacity: 0; }
   .cell--opening .cell__flap { animation-duration: .01ms; }
 
   /* 3D-физика: коробка без наклона, ячейки без подъёма и бликов */
