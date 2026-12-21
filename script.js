@@ -72,6 +72,30 @@
     }
   }
 
+  /* ---------- Отметка «подарок забран» (кнопка в модалке) ---------- */
+
+  const TAKEN_STORAGE_KEY = STORAGE_KEY + '-taken';
+
+  let taken = loadTaken();     // Set<number> — дни, по которым нажали кнопку подарка
+
+  function loadTaken() {
+    try {
+      const raw = localStorage.getItem(TAKEN_STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.filter(Number.isFinite) : []);
+    } catch (err) {
+      return new Set();
+    }
+  }
+
+  function saveTaken() {
+    try {
+      localStorage.setItem(TAKEN_STORAGE_KEY, JSON.stringify([...taken]));
+    } catch (err) {
+      /* приватный режим — просто игнорируем */
+    }
+  }
+
   /* ---------- Дата ---------- */
 
   /** Доступна ли ячейка с данным числом декабря. */
@@ -821,9 +845,59 @@
     letter.innerHTML =
       '<span class="letter__flake" aria-hidden="true">❄</span>' +
       '<p class="letter__text">' + esc(g.text || '') + '</p>' +
-      (g.note ? '<p class="gift-note">' + esc(g.note) + '</p>' : '') +
       (g.sign ? '<p class="letter__sign">' + esc(g.sign) + '</p>' : '');
     els.modalGift.appendChild(letter);
+
+    // Сноска (gift.note) — отдельным элементом .gift-note, не склеивая с gift.text.
+    if (g.note) {
+      const note = document.createElement('p');
+      note.className = 'gift-note';
+      note.textContent = g.note;
+      letter.appendChild(note);
+    }
+
+    // Кнопка действия (по умолчанию — «Забрать подарок»). Если у дня задан
+    // fridgeNotice — по клику показываем подтверждение и запоминаем нажатие
+    // в localStorage, чтобы при переоткрытии модалки было видно, что подарок забран.
+    if (g.buttonLabel) {
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'gift-action';
+
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'gift-action__btn';
+
+      const actionNotice = document.createElement('p');
+      actionNotice.className = 'gift-action__notice';
+      if (g.fridgeNotice) actionNotice.textContent = g.fridgeNotice;
+      actionNotice.hidden = true;
+
+      const defaultLabel = g.buttonLabel;
+      const isTaken = taken.has(item.day);
+
+      const applyTakenState = (state) => {
+        actionBtn.textContent = state ? 'Забрано ✓' : defaultLabel;
+        actionBtn.classList.toggle('is-taken', state);
+        actionBtn.setAttribute('aria-pressed', state ? 'true' : 'false');
+        actionNotice.hidden = !state || !g.fridgeNotice;
+      };
+
+      applyTakenState(isTaken);
+
+      actionBtn.addEventListener('click', () => {
+        const r = actionBtn.getBoundingClientRect();
+        confetti.burst(r.left + r.width / 2, r.top + r.height / 2, 90);
+        if (!taken.has(item.day)) {
+          taken.add(item.day);
+          saveTaken();
+        }
+        applyTakenState(true);
+      });
+
+      actionWrap.appendChild(actionBtn);
+      actionWrap.appendChild(actionNotice);
+      letter.appendChild(actionWrap);
+    }
   }
 
   /** Рукописная фраза в самом низу карточки дня (вне рамки подарка). */
@@ -865,7 +939,7 @@
       els.modalCard.setAttribute('data-day', String(day));
     }
     if (!els.modalHandwriting) return;
-    const isHandwritingDay = day === HANDWRITING_DAY;
+    const isHandwritingDay = Number(day) === HANDWRITING_DAY;
     els.modalHandwriting.classList.toggle('is-visible', isHandwritingDay);
     if (!isHandwritingDay) {
       stopHandwritingTyping();
@@ -1807,8 +1881,10 @@
     if (els.resetBtn) {
       els.resetBtn.addEventListener('click', () => {
         opened.clear();
+        taken.clear();
         try {
           localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(TAKEN_STORAGE_KEY);
         } catch (err) {
           /* приватный режим — просто игнорируем */
         }
