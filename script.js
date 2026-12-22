@@ -30,11 +30,13 @@
     modal: document.getElementById('modal'),
     modalCard: document.querySelector('.modal__card'),
     modalPhoto: document.getElementById('modal-photo'),
+    modalPhotoWrap: document.querySelector('.modal__photo-wrap'),
     modalCaption: document.getElementById('modal-caption'),
     modalDay: document.getElementById('modal-day'),
     modalTitle: document.getElementById('modal-title'),
     modalGift: document.getElementById('modal-gift'),
     modalHandwriting: document.getElementById('modal-handwriting'),
+    spoonHotspot: null,
     openAllBtn: document.getElementById('open-all'),
     resetBtn: document.getElementById('reset-progress'),
     pageFooter: document.getElementById('page-footer')
@@ -110,6 +112,1188 @@
     if (y !== YEAR) return y > YEAR;
     if (m !== MONTH) return m > MONTH;
     return d >= day;
+  }
+
+  /* ---------- Ключи localStorage для игры «Поймай все ложки!» ---------- */
+
+  const SPOON_GAME_BEST_KEY = STORAGE_KEY + '-spoon-best';
+  const SPOON_GAME_DAY = 23;            // пасхалка-мини-игра только на 23-й день
+
+  /** Рекорд мини-игры (localStorage). Возвращает 0 при недоступном хранилище. */
+  function loadSpoonBest() {
+    try {
+      const raw = localStorage.getItem(SPOON_GAME_BEST_KEY);
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function saveSpoonBest(value) {
+    try {
+      localStorage.setItem(SPOON_GAME_BEST_KEY, String(Math.max(0, Math.floor(value))));
+    } catch (err) {
+      /* приватный режим — просто игнорируем */
+    }
+  }
+
+  /* ---------- Мини-игра «Поймай все ложки!» (day === 23) ---------- */
+
+  const spoonGame = {
+    rafId: null,            // requestAnimationFrame
+    timers: new Set(),      // все setTimeout/setInterval игры
+    running: false,
+    isOpen: false,
+    lastTime: 0,
+    elapsed: 0,
+    score: 0,
+    best: 0,
+    lives: 0,               // спасённые жизни от бриллиантовых ложек (0..SPOON_MAX_LIVES)
+    lifeFlash: 0,           // затухающая вспышка по краю поля (потрачена жизнь)
+    bonusShown: false,      // баннер о мини-призе за 100 очков показан в этом забеге
+    rulesPending: false,    // показан экран правил и забег ещё не начат (ждём «Начать игру»)
+    speedFactor: 1,         // глобальный множитель скорости (растёт с каждым уловом)
+    spawnTimer: 0,          // накопленное время до следующей ложки (мс)
+    nextSpawnIn: 900,       // интервал спавна (мс), уменьшается со временем
+    width: 0,
+    height: 0,
+    dpr: 1,
+    ctx: null,
+    canvas: null,
+    bucket: { x: 0, w: 0, h: 0, targetX: 0, keys: { left: false, right: false } },
+    spoons: [],
+    sparks: [],
+    flashes: [],
+    keysBound: false,
+    onKeyDown: null,
+    onKeyUp: null,
+    onResize: null,
+    onPointerMove: null,
+    onPointerDown: null,
+    root: null,
+    overlayEl: null,
+    rulesEl: null,
+    scoreEl: null,
+    bestEl: null,
+    livesEl: null,
+    livesWrapEl: null,
+    bonusEl: null,
+    toastEl: null,
+    toastTimer: null,
+    finalScoreEl: null,
+    finalBestEl: null,
+    hintEl: null
+  };
+
+  const SPOON_MAX_LIVES = 3;          // максимум спасённых жизней (не копится бесконечно)
+  const SPOON_BONUS_SCORE = 100;      // порог мини-приза за очки
+
+  /** Регистрирует таймер игры, чтобы гарантированно погасить его при закрытии. */
+  function spoonSetTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      spoonGame.timers.delete(id);
+      fn();
+    }, ms);
+    spoonGame.timers.add(id);
+    return id;
+  }
+
+  function spoonClearTimers() {
+    spoonGame.timers.forEach((id) => {
+      clearTimeout(id);
+      clearInterval(id);
+    });
+    spoonGame.timers.clear();
+  }
+
+  function spoonStopRaf() {
+    if (spoonGame.rafId != null) {
+      cancelAnimationFrame(spoonGame.rafId);
+      spoonGame.rafId = null;
+    }
+  }
+
+  /** Хотспот-«зона мусорного ведра» поверх фото (создаётся один раз). */
+  function ensureSpoonHotspot() {
+    if (els.spoonHotspot || !els.modalPhotoWrap) return;
+    const spot = document.createElement('button');
+    spot.type = 'button';
+    spot.className = 'spoon-hotspot';
+    spot.setAttribute('aria-label', 'Пасхалка: поймай все ложки');
+    spot.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openSpoonGame();
+    });
+    els.modalPhotoWrap.appendChild(spot);
+    els.spoonHotspot = spot;
+  }
+
+  /** Показывает хотспот только для 23-го дня (data-day на карточке). */
+  function setHotspotDay(day) {
+    ensureSpoonHotspot();
+    const isSpoonDay = Number(day) === SPOON_GAME_DAY;
+    if (els.spoonHotspot) {
+      els.spoonHotspot.classList.toggle('is-visible', isSpoonDay);
+    }
+    if (!isSpoonDay) closeSpoonGame();
+  }
+
+  /* ---------- Размеры canvas ---------- */
+
+  function spoonResize() {
+    if (!spoonGame.canvas) return;
+    const canvas = spoonGame.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(240, Math.round(rect.width || 0));
+    const h = Math.max(320, Math.round(rect.height || 0));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    spoonGame.width = w;
+    spoonGame.height = h;
+    spoonGame.dpr = dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    if (spoonGame.ctx) spoonGame.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bw = Math.max(68, Math.min(128, Math.round(w * 0.19)));
+    spoonGame.bucket.w = bw;
+    spoonGame.bucket.h = Math.round(bw * 0.7);   // бак повыше
+    if (!spoonGame.bucket.x) spoonGame.bucket.x = w / 2;
+    spoonGame.bucket.x = Math.min(w - bw / 2, Math.max(bw / 2, spoonGame.bucket.x));
+    spoonGame.bucket.targetX = spoonGame.bucket.x;
+  }
+
+  /* ---------- Спавн ложек ---------- */
+
+  /* ---------- Геометрия чайной ложки (локальные координаты) ----------
+     Ложка лежит вдоль оси Y. Начало координат (0, 0) — центр масс
+     (чуть выше геометрической середины: черпак тяжелее черенка), поэтому
+     ложка вращается вокруг центра масс.
+     Сверху вниз: край черпака → шейка → S-образный черенок → утолщённый кончик.
+     Все величины — в долях полной длины L (56–68px, см. spoonSpawn()). */
+
+  const SPOON_BOWL_TOP = -0.462;      // верхний край чаши
+  const SPOON_BOWL_MAX = -0.240;      // самая широкая часть чаши
+  const SPOON_BOWL_HALF = 0.150;      // полуширина чаши (ширина ~0.30 L)
+  const SPOON_NECK_Y = 0.030;         // шейка перехода ручки в чашу
+  const SPOON_HANDLE_HALF = 0.032;    // полуширина черенка (~4px при L=66)
+  const SPOON_HANDLE_BEND = 0.034;    // амплитуда S-образного изгиба ручки
+  const SPOON_TIP_HALF = 0.046;       // полуширина утолщённого кончика
+  const SPOON_TIP_Y = 0.470;          // середина скруглённого кончика
+
+  /** Замыкает контур ложки: каплевидная чаша + S-образный черенок
+   *  с утолщением на конце. Точка (0,0) — центр масс. */
+  function spoonTracePath(ctx, L) {
+    const bowlHalf = SPOON_BOWL_HALF * L;
+    const hHalf = SPOON_HANDLE_HALF * L;
+    const bend = SPOON_HANDLE_BEND * L;
+    const tipHalf = SPOON_TIP_HALF * L;
+    const tipY = SPOON_TIP_Y * L;
+    const neckY = SPOON_NECK_Y * L;
+
+    ctx.beginPath();
+
+    // Верх чаши (капля, заострённая кверху)
+    ctx.moveTo(0, SPOON_BOWL_TOP * L);
+    // Правая половина чаши: от верхушки к широкой части и дальше к шейке
+    ctx.bezierCurveTo(
+      0.070 * L, -0.428 * L,
+      0.118 * L, -0.344 * L,
+      bowlHalf, SPOON_BOWL_MAX * L
+    );
+    ctx.bezierCurveTo(
+      0.150 * L, -0.152 * L,
+      0.104 * L, -0.080 * L,
+      hHalf, neckY
+    );
+    // Правая сторона черенка вниз: S-изгиб (вправо, затем влево)
+    ctx.bezierCurveTo(
+      hHalf + bend, 0.140 * L,
+      hHalf - bend, 0.250 * L,
+      hHalf, 0.350 * L
+    );
+    // Утолщение на конце (правый край)
+    ctx.bezierCurveTo(
+      hHalf, 0.408 * L,
+      tipHalf, 0.424 * L,
+      tipHalf, tipY
+    );
+    // Скруглённый кончик черенка
+    ctx.bezierCurveTo(
+      tipHalf, 0.488 * L,
+      -tipHalf, 0.488 * L,
+      -tipHalf, tipY
+    );
+    // Левая сторона черенка вверх: обратный S-изгиб
+    ctx.bezierCurveTo(
+      -tipHalf, 0.424 * L,
+      -hHalf, 0.408 * L,
+      -hHalf, 0.350 * L
+    );
+    ctx.bezierCurveTo(
+      -(hHalf - bend), 0.250 * L,
+      -(hHalf + bend), 0.140 * L,
+      -hHalf, neckY
+    );
+    // Левая половина чаши: шейка → широкая часть → верхушка
+    ctx.bezierCurveTo(
+      -0.104 * L, -0.080 * L,
+      -0.150 * L, -0.152 * L,
+      -bowlHalf, SPOON_BOWL_MAX * L
+    );
+    ctx.bezierCurveTo(
+      -0.118 * L, -0.344 * L,
+      -0.070 * L, -0.428 * L,
+      0, SPOON_BOWL_TOP * L
+    );
+    ctx.closePath();
+  }
+
+  /** Пятиконечная звёздочка на кончике ручки золотой ложки. */
+  function spoonDrawStar(ctx, cx, cy, outer, rot) {
+    const inner = outer * 0.42;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot || 0);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (Math.PI / 5) * i;
+      const r = i % 2 === 0 ? outer : inner;
+      const px = Math.cos(ang) * r;
+      const py = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#FFF6C8';
+    ctx.strokeStyle = 'rgba(156, 107, 20, .95)';
+    ctx.lineWidth = Math.max(0.7, outer * 0.22);
+    ctx.lineJoin = 'round';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Бриллиантовая (редкая) ложка: голубовато-ледяной кристалл на конце ручки. */
+  function spoonDrawDiamond(ctx, cx, cy, size, phase) {
+    const s = size;
+    const bob = Math.sin(phase * 0.7) * s * 0.12;
+    ctx.save();
+    ctx.translate(cx, cy + bob);
+
+    // Мягкое ледяное свечение вокруг кристалла
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 2.4);
+    glow.addColorStop(0, 'rgba(178, 233, 255, .75)');
+    glow.addColorStop(1, 'rgba(178, 233, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Грани ромбика-кристалла
+    const top = -s * 1.25;
+    const bottom = s * 1.25;
+    const left = -s * 0.82;
+    const right = s * 0.82;
+    const mid = -s * 0.25;
+
+    const face = (pts, fill) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    face([[0, top], [right, mid], [0, bottom], [left, mid]], 'rgba(190, 236, 255, .92)');
+    face([[0, top], [right, mid], [0, mid * 0.4]], 'rgba(255, 255, 255, .95)');
+    face([[left, mid], [0, bottom], [0, mid * 0.4]], 'rgba(126, 205, 240, .9)');
+    face([[right, mid], [0, bottom], [0, mid * 0.4]], 'rgba(160, 222, 250, .92)');
+
+    ctx.beginPath();
+    ctx.moveTo(0, top);
+    ctx.lineTo(right, mid);
+    ctx.lineTo(0, bottom);
+    ctx.lineTo(left, mid);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(74, 132, 170, .9)';
+    ctx.lineWidth = Math.max(0.8, s * 0.16);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Крошечный блик на верхней грани
+    ctx.fillStyle = 'rgba(255, 255, 255, .95)';
+    ctx.beginPath();
+    ctx.ellipse(-s * 0.18, mid * 0.55, s * 0.2, s * 0.34, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function spoonFallSpeed() {
+    const base = spoonGame.height * 0.42;   // 42% высоты поля в секунду
+    return base * spoonGame.speedFactor;
+  }
+
+  /** Длина ложки в пикселях: 56–68px, слегка зависит от ширины поля. */
+  function spoonLengthForWidth(w) {
+    return Math.max(56, Math.min(68, Math.round(w * 0.155)));
+  }
+
+  function spoonSpawn() {
+    const w = spoonGame.width;
+    const roll = Math.random();
+    // Бриллиантовая — редкая удача (~2.5%), золотая — ещё в 2 раза реже прежнего
+    // (было 0.09 → 0.045), остальное — обычные серебристые ложки.
+    const isDiamond = roll < 0.025;
+    const isGolden = !isDiamond && roll < 0.025 + 0.045;
+    const L = spoonLengthForWidth(w);
+    const margin = L * 0.42;                 // полуширина ложки с запасом
+    const x = margin + Math.random() * Math.max(1, w - margin * 2);
+
+    spoonGame.spoons.push({
+      x,
+      y: -L * 0.62,
+      L,                                     // полная длина ложки (px)
+      golden: isGolden,
+      diamond: isDiamond,
+      vy: spoonFallSpeed() * (0.85 + Math.random() * 0.3),
+      rot: (Math.random() - 0.5) * 0.5,
+      spin: (Math.random() - 0.5) * 1.4,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
+  /* ---------- Отрисовка ---------- */
+
+  function spoonDrawBackground(ctx, w, h, t) {
+    // Тёплый кухонный градиент в тонах 23-го дня (шалфей + крем + золото)
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#FBF4E6');
+    g.addColorStop(0.45, '#F3E9D6');
+    g.addColorStop(0.78, '#E7E7D8');
+    g.addColorStop(1, '#DDE6DC');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Тёплое пятно света сверху
+    const rg = ctx.createRadialGradient(w * 0.5, -h * 0.1, 0, w * 0.5, -h * 0.1, h * 0.75);
+    rg.addColorStop(0, 'rgba(255, 249, 234, .9)');
+    rg.addColorStop(1, 'rgba(255, 249, 234, 0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Лёгкие мерцающие золотые искры
+    ctx.save();
+    ctx.fillStyle = '#D4AF37';
+    for (let i = 0; i < 22; i++) {
+      const sx = (i * 97.3) % w;
+      const sy = (i * 53.7) % h;
+      const tw = 0.35 + 0.35 * Math.sin(t * 1.6 + i);
+      ctx.globalAlpha = 0.14 + Math.max(0, tw) * 0.22;
+      const r = 1.0 + (i % 3) * 0.6;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Рисует чайную ложку: каплевидный черпак наверху, S-образный узкий черенок
+   *  с утолщённым кончиком внизу; тёмный контур #4b525a, металлический градиент
+   *  и тонкий продольный блик; у золотой — тёплый градиент и звёздочка на кончике.
+   *  Локальное начало (0,0) — центр масс, вокруг него идёт вращение. */
+  function spoonDrawSpoon(ctx, s) {
+    const L = s.L;
+    const bowlHalf = SPOON_BOWL_HALF * L;
+    const hHalf = SPOON_HANDLE_HALF * L;
+    const bend = SPOON_HANDLE_BEND * L;
+    const tipHalf = SPOON_TIP_HALF * L;
+    const tipY = SPOON_TIP_Y * L;
+    const neckY = SPOON_NECK_Y * L;
+
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot + Math.sin(s.phase) * 0.08);
+
+    const outline = '#4b525a';
+    const strokeW = Math.max(1.2, Math.min(1.8, L * 0.026));   // ~1.5px
+
+    // Металлический градиент поперёк ложки (свет слева-сверху)
+    const metal = ctx.createLinearGradient(-bowlHalf, 0, bowlHalf, 0);
+    if (s.diamond) {
+      // Голубовато-ледяной градиент бриллиантовой ложки
+      metal.addColorStop(0, '#ffffff');
+      metal.addColorStop(0.30, '#d6f3ff');
+      metal.addColorStop(0.62, '#9adcfa');
+      metal.addColorStop(1, '#6fbbe4');
+    } else if (s.golden) {
+      metal.addColorStop(0, '#fff0b8');
+      metal.addColorStop(0.42, '#d8a637');
+      metal.addColorStop(1, '#9c6b14');
+    } else {
+      metal.addColorStop(0, '#f6f9fb');
+      metal.addColorStop(0.38, '#d7dee4');
+      metal.addColorStop(0.72, '#b0bac2');
+      metal.addColorStop(1, '#8b959e');
+    }
+
+    // --- Единый контур ложки (чаша + черенок) ---
+    spoonTracePath(ctx, L);
+    ctx.fillStyle = metal;
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = s.diamond ? 'rgba(74, 132, 170, .95)' : outline;
+    ctx.stroke();
+
+    // --- Внутренняя выемка черпака (глубина чаши) ---
+    ctx.save();
+    spoonTracePath(ctx, L);
+    ctx.clip();
+
+    const bowlCx = 0;
+    const bowlCy = SPOON_BOWL_MAX * L;
+    const hollow = ctx.createLinearGradient(bowlCx, bowlCy - bowlHalf, bowlCx, bowlCy + bowlHalf);
+    if (s.diamond) {
+      hollow.addColorStop(0, 'rgba(74, 150, 196, .40)');
+      hollow.addColorStop(1, 'rgba(210, 240, 255, .06)');
+    } else if (s.golden) {
+      hollow.addColorStop(0, 'rgba(120, 82, 14, .42)');
+      hollow.addColorStop(1, 'rgba(216, 166, 55, .05)');
+    } else {
+      hollow.addColorStop(0, 'rgba(92, 104, 114, .42)');
+      hollow.addColorStop(1, 'rgba(215, 222, 228, .05)');
+    }
+    ctx.fillStyle = hollow;
+    ctx.beginPath();
+    ctx.ellipse(bowlCx + bowlHalf * 0.06, bowlCy + bowlHalf * 0.08,
+      bowlHalf * 0.76, bowlHalf * 0.92, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Тонкий продольный блик в черпаке
+    ctx.strokeStyle = (s.diamond || s.golden) ? 'rgba(255, 252, 232, .92)' : 'rgba(255, 255, 255, .95)';
+    ctx.lineWidth = Math.max(0.9, L * 0.022);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-bowlHalf * 0.30, bowlCy - bowlHalf * 0.55);
+    ctx.quadraticCurveTo(-bowlHalf * 0.52, bowlCy - bowlHalf * 0.05,
+      -bowlHalf * 0.30, bowlCy + bowlHalf * 0.52);
+    ctx.stroke();
+
+    // Тонкий продольный блик вдоль черенка (чуть левее середины)
+    ctx.strokeStyle = (s.diamond || s.golden) ? 'rgba(255, 253, 232, .85)' : 'rgba(255, 255, 255, .9)';
+    ctx.lineWidth = Math.max(0.8, L * 0.018);
+    ctx.beginPath();
+    ctx.moveTo(-hHalf * 0.42, neckY + L * 0.03);
+    ctx.bezierCurveTo(
+      -(hHalf * 0.42 + bend * 0.55), 0.150 * L,
+      -(hHalf * 0.42 - bend * 0.55), 0.280 * L,
+      -hHalf * 0.34, 0.420 * L
+    );
+    ctx.stroke();
+
+    // Широкий ледяной блик наискосок по чаше (только бриллиантовая)
+    if (s.diamond) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, .8)';
+      ctx.lineWidth = Math.max(1.2, L * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(bowlHalf * 0.5, bowlCy - bowlHalf * 0.6);
+      ctx.quadraticCurveTo(bowlHalf * 0.1, bowlCy, bowlHalf * 0.45, bowlCy + bowlHalf * 0.45);
+      ctx.stroke();
+    }
+
+    ctx.restore();   // конец клипа
+
+    // --- Звёздочка на утолщённом кончике ручки (только золотая) ---
+    if (s.golden) {
+      spoonDrawStar(ctx, (tipHalf - hHalf) * 0.25, tipY - L * 0.012, L * 0.075, s.phase * 0.35);
+    }
+
+    // --- Ромбик-кристалл на кончике ручки (только бриллиантовая) ---
+    if (s.diamond) {
+      spoonDrawDiamond(ctx, (tipHalf - hHalf) * 0.25, tipY - L * 0.02, L * 0.095, s.phase);
+    }
+
+    ctx.restore();
+  }
+
+  /** Рисует мусорное ведро: трапециевидный бак, тёмный ободок, рёбра,
+   *  серый мешок внутри и торчащие сверху ложки. */
+  function spoonDrawBucket(ctx) {
+    const b = spoonGame.bucket;
+    const w = b.w;
+    const h = b.h;
+    const x = b.x - w / 2;
+    const y = spoonGame.height - h - 8;
+
+    ctx.save();
+
+    // Тень под баком
+    ctx.fillStyle = 'rgba(74, 53, 49, .2)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, y + h + 2, w * 0.54, h * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- Торчащие сверху ложки (3): рисуем до корпуса, основания уходят в бак ---
+    const stuck = [
+      { dx: -0.24, len: 0.95, tilt: -0.42, golden: false },
+      { dx: 0.04,  len: 1.12, tilt: 0.10,  golden: true },
+      { dx: 0.27,  len: 0.82, tilt: 0.40,  golden: false }
+    ];
+    for (let i = 0; i < stuck.length; i++) {
+      const st = stuck[i];
+      const bx = b.x + st.dx * w;
+      const len = st.len * h * 0.9;
+      const sw = Math.max(2.2, w * 0.045);
+      ctx.save();
+      ctx.translate(bx, y + h * 0.12);
+      ctx.rotate(st.tilt);
+      const gS = ctx.createLinearGradient(-sw, 0, sw, 0);
+      if (st.golden) { gS.addColorStop(0, '#FFF4C0'); gS.addColorStop(1, '#C49C38'); }
+      else { gS.addColorStop(0, '#FFFFFF'); gS.addColorStop(1, '#98A2AA'); }
+      ctx.strokeStyle = gS;
+      ctx.lineWidth = sw;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -len);
+      ctx.stroke();
+      ctx.fillStyle = st.golden ? '#E9C65A' : '#D9DFE4';
+      ctx.strokeStyle = st.golden ? 'rgba(150,115,28,.9)' : 'rgba(92,102,110,.85)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, -len - sw * 1.4, sw * 1.7, sw * 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.beginPath();
+      ctx.ellipse(-sw * 0.5, -len - sw * 2.0, sw * 0.5, sw * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // --- Корпус: трапеция (верх шире низа) ---
+    const topInset = w * 0.03;
+    const botInset = w * 0.11;
+    const topY = y + h * 0.10;
+    const bodyGrad = ctx.createLinearGradient(x, y, x + w, y);
+    bodyGrad.addColorStop(0, '#8B9298');
+    bodyGrad.addColorStop(0.3, '#C5CBD0');
+    bodyGrad.addColorStop(0.55, '#E2E6E9');
+    bodyGrad.addColorStop(0.8, '#AEB4B9');
+    bodyGrad.addColorStop(1, '#868D93');
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(x + topInset, topY);
+    ctx.lineTo(x + w - topInset, topY);
+    ctx.lineTo(x + w - botInset, y + h);
+    ctx.lineTo(x + botInset, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(70, 78, 84, .55)';
+    ctx.lineWidth = Math.max(1, w * 0.02);
+    ctx.stroke();
+
+    // --- Вертикальные рёбра жёсткости ---
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(84, 92, 98, .42)';
+    ctx.lineWidth = Math.max(1.4, w * 0.035);
+    for (let i = 1; i <= 4; i++) {
+      const f = i / 5;
+      const topX = x + topInset + (w - topInset * 2) * f;
+      const botX = x + botInset + (w - botInset * 2) * f;
+      ctx.beginPath();
+      ctx.moveTo(topX, topY + h * 0.12);
+      ctx.lineTo(botX, y + h * 0.93);
+      ctx.stroke();
+    }
+    // Светлые блики рядом с рёбрами (объём)
+    ctx.strokeStyle = 'rgba(255, 255, 255, .35)';
+    ctx.lineWidth = Math.max(1, w * 0.02);
+    for (let i = 1; i <= 4; i++) {
+      const f = i / 5;
+      const topX = x + topInset + (w - topInset * 2) * f + w * 0.03;
+      const botX = x + botInset + (w - botInset * 2) * f + w * 0.03;
+      ctx.beginPath();
+      ctx.moveTo(topX, topY + h * 0.16);
+      ctx.lineTo(botX, y + h * 0.9);
+      ctx.stroke();
+    }
+
+    // --- Тёмный ободок сверху ---
+    const rimH = h * 0.16;
+    ctx.fillStyle = '#565D63';
+    ctx.beginPath();
+    ctx.ellipse(b.x, topY, w * 0.51, rimH * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- Серый мешок внутри (виден в горловине) ---
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(b.x, topY, w * 0.45, rimH * 0.5, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#7E858B';
+    ctx.beginPath();
+    ctx.ellipse(b.x, topY - rimH * 0.15, w * 0.44, rimH * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(60, 66, 72, .55)';
+    ctx.lineWidth = Math.max(1, w * 0.018);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(b.x + i * w * 0.13, topY - rimH * 0.5);
+      ctx.quadraticCurveTo(b.x + i * w * 0.16, topY, b.x + i * w * 0.10, topY + rimH * 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Внутренняя тень у ободка
+    ctx.fillStyle = 'rgba(40, 46, 52, .35)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, topY, w * 0.46, rimH * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Блик на ободке
+    ctx.strokeStyle = 'rgba(255, 255, 255, .5)';
+    ctx.lineWidth = Math.max(1, w * 0.012);
+    ctx.beginPath();
+    ctx.ellipse(b.x, topY, w * 0.5, rimH * 0.56, 0, Math.PI * 1.05, Math.PI * 1.65);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /* ---------- Частицы: вспышка улова и искры ---------- */
+
+  function spoonSpawnFlash(x, y) {
+    spoonGame.flashes.push({ x, y, life: 1 });
+    for (let i = 0; i < 10; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 1.2 + Math.random() * 3.4;
+      spoonGame.sparks.push({
+        x, y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp - 1.2,
+        life: 1,
+        size: 1.6 + Math.random() * 2.4
+      });
+    }
+  }
+
+  function spoonDrawEffects(ctx) {
+    for (let i = spoonGame.flashes.length - 1; i >= 0; i--) {
+      const f = spoonGame.flashes[i];
+      f.life -= 0.06;
+      if (f.life <= 0) { spoonGame.flashes.splice(i, 1); continue; }
+      const rad = 26 + (1 - f.life) * 34;
+      const rg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rad);
+      rg.addColorStop(0, 'rgba(247, 226, 138, ' + (0.55 * f.life).toFixed(3) + ')');
+      rg.addColorStop(1, 'rgba(247, 226, 138, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (let i = spoonGame.sparks.length - 1; i >= 0; i--) {
+      const p = spoonGame.sparks[i];
+      p.vy += 0.12;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= 0.045;
+      if (p.life <= 0) { spoonGame.sparks.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = '#E7C86A';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- Игровой цикл ---------- */
+
+  function spoonUpdate(dtMs) {
+    const b = spoonGame.bucket;
+    const w = spoonGame.width;
+    const h = spoonGame.height;
+
+    // Ведро: клавиши (плавно) + довод до targetX (мышь/touch)
+    const keySpeed = 620; // px/сек
+    if (b.keys.left && !b.keys.right) {
+      b.targetX = Math.max(b.w / 2, b.targetX - keySpeed * (dtMs / 1000));
+    } else if (b.keys.right && !b.keys.left) {
+      b.targetX = Math.min(w - b.w / 2, b.targetX + keySpeed * (dtMs / 1000));
+    }
+    b.targetX = Math.min(w - b.w / 2, Math.max(b.w / 2, b.targetX));
+    b.x += (b.targetX - b.x) * Math.min(1, dtMs / 90);
+
+    // Спавн (на экране правил ложки не падают)
+    if (!spoonGame.rulesPending) {
+      spoonGame.spawnTimer += dtMs;
+      if (spoonGame.spawnTimer >= spoonGame.nextSpawnIn) {
+        spoonGame.spawnTimer = 0;
+        spoonSpawn();
+        spoonGame.nextSpawnIn = Math.max(560, spoonGame.nextSpawnIn * 0.96);
+      }
+    }
+
+    // Ложки
+    const bucketTop = h - b.h - 8;
+    const bucketLeft = b.x - b.w / 2;
+    const bucketRight = b.x + b.w / 2;
+
+    for (let i = spoonGame.spoons.length - 1; i >= 0; i--) {
+      const s = spoonGame.spoons[i];
+      s.y += s.vy * (dtMs / 1000);
+      s.rot += s.spin * (dtMs / 1000);
+      s.phase += (dtMs / 1000) * 4;
+      s.vy += 26 * (dtMs / 1000);
+
+      // Зона ловли: совпадает с видимой ложкой (длина L, полуширина ~0.3L).
+      // Ложка достигла уровня ободка ведра — ловим её центром/чашей.
+      const caught =
+        s.y + s.L * 0.30 >= bucketTop &&
+        s.y - s.L * 0.30 <= bucketTop + b.h &&
+        s.x >= bucketLeft - s.L * 0.14 &&
+        s.x <= bucketRight + s.L * 0.14;
+      if (caught) {
+        spoonGame.spoons.splice(i, 1);
+        let gained = 1;                                 // обычная серебристая: +1
+
+        if (s.diamond) {
+          // Бриллиантовая: +1 жизнь (не больше максимума), очков не даёт
+          gained = 0;
+          if (spoonGame.lives < SPOON_MAX_LIVES) {
+            spoonGame.lives += 1;
+          }
+          spoonShowToast('💎 +1 жизнь!', 'is-life');
+        } else if (s.golden) {
+          gained = 2;                                   // золотая со звёздочкой: +2
+        }
+
+        spoonGame.score += gained;
+        spoonGame.speedFactor = Math.min(2.6, spoonGame.speedFactor + 0.05);
+        if (spoonGame.score > spoonGame.best) {
+          spoonGame.best = spoonGame.score;
+          saveSpoonBest(spoonGame.best);
+        }
+        spoonSpawnFlash(s.x, bucketTop + 4);
+        spoonCheckBonus();
+        spoonUpdateHud();
+        continue;
+      }
+
+      // Пропустили: ложка ушла ниже поля
+      if (s.y - s.L * 0.30 > h + s.L) {
+        spoonGame.spoons.splice(i, 1);
+        // Любая пропущенная ложка (обычная, золотая, бриллиантовая) тратит жизнь,
+        // если она есть; при 0 — Game Over.
+        if (spoonGame.lives > 0) {
+          spoonGame.lives -= 1;
+          spoonSpawnFlash(s.x, h - 10);
+          spoonShowToast('❤️ Спасена жизнью!', 'is-life');
+          spoonUpdateHud();
+          // Короткий всплеск-«удар» по полю, чтобы пропуск был заметен
+          spoonGame.lifeFlash = 1;
+          continue;
+        }
+        spoonGameOver();
+        return;
+      }
+    }
+  }
+
+  /** Баннер «дополнительный мини-приз» при первом достижении 100 очков за забег. */
+  function spoonCheckBonus() {
+    if (spoonGame.bonusShown) return;
+    if (spoonGame.score < SPOON_BONUS_SCORE) return;
+    spoonGame.bonusShown = true;
+    if (!spoonGame.bonusEl) return;
+    spoonGame.bonusEl.classList.add('is-visible');
+    spoonSetTimeout(() => {
+      if (spoonGame.bonusEl) spoonGame.bonusEl.classList.remove('is-visible');
+    }, 3600);
+  }
+
+  /** Короткий тост внутри поля: «+1 жизнь», «Спасена жизнью!» и т.п. */
+  function spoonShowToast(text, variant) {
+    if (!spoonGame.toastEl) return;
+    const el = spoonGame.toastEl;
+    el.textContent = text;
+    el.classList.remove('is-visible', 'is-life');
+    // перезапуск анимации
+    void el.offsetWidth;
+    if (variant) el.classList.add(variant);
+    el.classList.add('is-visible');
+    if (spoonGame.toastTimer) {
+      clearTimeout(spoonGame.toastTimer);
+      spoonGame.timers.delete(spoonGame.toastTimer);
+    }
+    spoonGame.toastTimer = spoonSetTimeout(() => {
+      el.classList.remove('is-visible');
+      spoonGame.toastTimer = null;
+    }, 1100);
+  }
+
+  function spoonDraw(tSec) {
+    const ctx = spoonGame.ctx;
+    if (!ctx) return;
+    const w = spoonGame.width;
+    const h = spoonGame.height;
+
+    ctx.clearRect(0, 0, w, h);
+    spoonDrawBackground(ctx, w, h, tSec);
+
+    // Красноватая вспышка-«удар» по краю поля, когда потрачена жизнь
+    if (spoonGame.lifeFlash > 0) {
+      spoonGame.lifeFlash = Math.max(0, spoonGame.lifeFlash - 0.045);
+      const alpha = spoonGame.lifeFlash * 0.75;
+      const edge = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.30, w / 2, h / 2, Math.max(w, h) * 0.72);
+      edge.addColorStop(0, 'rgba(214, 74, 82, 0)');
+      edge.addColorStop(1, 'rgba(214, 74, 82, ' + alpha.toFixed(3) + ')');
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    for (let i = 0; i < spoonGame.spoons.length; i++) spoonDrawSpoon(ctx, spoonGame.spoons[i]);
+    spoonDrawBucket(ctx);
+    spoonDrawEffects(ctx);
+  }
+
+  function spoonFrame(ts) {
+    if (!spoonGame.running) return;
+    if (!spoonGame.lastTime) spoonGame.lastTime = ts;
+    let dt = ts - spoonGame.lastTime;
+    spoonGame.lastTime = ts;
+    if (dt > 48) dt = 48;
+    if (dt < 0) dt = 0;
+
+    spoonGame.elapsed += dt;
+    spoonUpdate(dt);
+    if (!spoonGame.running) return;   // game over внутри update
+    spoonDraw(spoonGame.elapsed / 1000);
+
+    spoonGame.rafId = requestAnimationFrame(spoonFrame);
+  }
+
+  /* ---------- HUD ---------- */
+
+  function spoonUpdateHud() {
+    if (spoonGame.scoreEl) spoonGame.scoreEl.textContent = String(spoonGame.score);
+    if (spoonGame.bestEl) spoonGame.bestEl.textContent = String(spoonGame.best);
+    if (spoonGame.livesEl) spoonGame.livesEl.textContent = String(spoonGame.lives);
+    if (spoonGame.livesWrapEl) {
+      // Подсветка счётчика, когда есть спасённые жизни
+      spoonGame.livesWrapEl.classList.toggle('has-lives', spoonGame.lives > 0);
+    }
+  }
+
+  /* ---------- Жизненный цикл ---------- */
+
+  function spoonStartRun() {
+    spoonGame.score = 0;
+    spoonGame.lives = 0;
+    spoonGame.lifeFlash = 0;
+    spoonGame.bonusShown = false;
+    spoonGame.rulesPending = false;
+    spoonGame.speedFactor = 1;
+    spoonGame.spawnTimer = 0;
+    spoonGame.nextSpawnIn = 900;
+    spoonGame.elapsed = 0;
+    spoonGame.lastTime = 0;
+    spoonGame.spoons.length = 0;
+    spoonGame.sparks.length = 0;
+    spoonGame.flashes.length = 0;
+    spoonGame.running = true;
+    spoonGame.best = Math.max(spoonGame.best || 0, loadSpoonBest());
+    if (spoonGame.bonusEl) spoonGame.bonusEl.classList.remove('is-visible');
+    if (spoonGame.toastEl) spoonGame.toastEl.classList.remove('is-visible');
+    spoonGame.toastTimer = null;
+    spoonHideRules();
+    spoonSetHintHidden(true);
+    spoonUpdateHud();
+    if (spoonGame.overlayEl) spoonGame.overlayEl.classList.remove('is-visible');
+    spoonStopRaf();
+    spoonGame.rafId = requestAnimationFrame(spoonFrame);
+  }
+
+  /* ---------- Экран правил перед стартом ---------- */
+
+  /** Нижняя подсказка под игровым полем: скрыта, пока идёт забег.
+   *  Скрывается при нажатии «Начать игру», возвращается при закрытии
+   *  модалки игры (× / Esc / клик по фону) перед следующим открытием. */
+  function spoonSetHintHidden(hidden) {
+    if (!spoonGame.hintEl) return;
+    if (hidden) {
+      spoonGame.hintEl.hidden = true;
+      spoonGame.hintEl.setAttribute('aria-hidden', 'true');
+    } else {
+      spoonGame.hintEl.hidden = false;
+      spoonGame.hintEl.removeAttribute('aria-hidden');
+    }
+  }
+
+  function spoonShowRules() {
+    if (spoonGame.rulesEl) spoonGame.rulesEl.classList.add('is-visible');
+  }
+
+  function spoonHideRules() {
+    if (spoonGame.rulesEl) spoonGame.rulesEl.classList.remove('is-visible');
+  }
+
+  /**
+   * Готовит открытие игры: показывает поле с экраном правил и НЕ запускает
+   * падение ложек и таймеры. Забег стартует только по кнопке «Начать игру».
+   */
+  function spoonPrepareRun() {
+    spoonStopRaf();
+    spoonGame.running = false;
+    spoonGame.rulesPending = true;
+    spoonGame.score = 0;
+    spoonGame.lives = 0;
+    spoonGame.lifeFlash = 0;
+    spoonGame.bonusShown = false;
+    spoonGame.speedFactor = 1;
+    spoonGame.spawnTimer = 0;
+    spoonGame.nextSpawnIn = 900;
+    spoonGame.elapsed = 0;
+    spoonGame.lastTime = 0;
+    spoonGame.spoons.length = 0;
+    spoonGame.sparks.length = 0;
+    spoonGame.flashes.length = 0;
+    spoonGame.best = Math.max(spoonGame.best || 0, loadSpoonBest());
+    if (spoonGame.bonusEl) spoonGame.bonusEl.classList.remove('is-visible');
+    if (spoonGame.toastEl) spoonGame.toastEl.classList.remove('is-visible');
+    spoonGame.toastTimer = null;
+    if (spoonGame.overlayEl) spoonGame.overlayEl.classList.remove('is-visible');
+    spoonShowRules();
+    spoonUpdateHud();
+    spoonDraw(0);
+  }
+
+  function spoonGameOver() {
+    spoonGame.running = false;
+    spoonStopRaf();
+    spoonSetTimeout(() => {
+      if (!spoonGame.isOpen) return;
+      if (spoonGame.finalScoreEl) spoonGame.finalScoreEl.textContent = String(spoonGame.score);
+      if (spoonGame.finalBestEl) spoonGame.finalBestEl.textContent = String(spoonGame.best);
+      if (spoonGame.bonusEl) spoonGame.bonusEl.classList.remove('is-visible');
+      if (spoonGame.toastEl) spoonGame.toastEl.classList.remove('is-visible');
+      if (spoonGame.overlayEl) spoonGame.overlayEl.classList.add('is-visible');
+    }, 120);
+  }
+
+  function spoonBindKeys() {
+    if (spoonGame.keysBound) return;
+    spoonGame.onKeyDown = (e) => {
+      if (!spoonGame.isOpen) return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+        spoonGame.bucket.keys.left = true;
+        e.preventDefault();
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+        spoonGame.bucket.keys.right = true;
+        e.preventDefault();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeSpoonGame();
+      }
+    };
+    spoonGame.onKeyUp = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+        spoonGame.bucket.keys.left = false;
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+        spoonGame.bucket.keys.right = false;
+      }
+    };
+    document.addEventListener('keydown', spoonGame.onKeyDown, true);
+    document.addEventListener('keyup', spoonGame.onKeyUp, true);
+    spoonGame.keysBound = true;
+  }
+
+  function spoonUnbindKeys() {
+    if (spoonGame.onKeyDown) document.removeEventListener('keydown', spoonGame.onKeyDown, true);
+    if (spoonGame.onKeyUp) document.removeEventListener('keyup', spoonGame.onKeyUp, true);
+    spoonGame.keysBound = false;
+    spoonGame.bucket.keys.left = false;
+    spoonGame.bucket.keys.right = false;
+  }
+
+  function spoonPointerX(clientX) {
+    if (!spoonGame.canvas) return spoonGame.bucket.targetX;
+    const rect = spoonGame.canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const b = spoonGame.bucket;
+    return Math.min(spoonGame.width - b.w / 2, Math.max(b.w / 2, x));
+  }
+
+  /** Создаёт DOM игры (один раз) и возвращает обёртку. */
+  function ensureSpoonGameDOM() {
+    if (spoonGame.root) return spoonGame.root;
+
+    const root = document.createElement('div');
+    root.className = 'spoon-game';
+    root.id = 'spoon-game';
+    root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Поймай все ложки');
+    root.innerHTML =
+      '<div class="spoon-game__backdrop" data-spoon-close></div>' +
+      '<div class="spoon-game__card">' +
+        '<button type="button" class="spoon-game__close" data-spoon-close aria-label="Закрыть игру">×</button>' +
+        '<header class="spoon-game__head">' +
+          '<h3 class="spoon-game__title">Поймай все ложки!</h3>' +
+          '<div class="spoon-game__stats">' +
+            '<span class="spoon-game__stat">Счёт: <b class="spoon-game__score">0</b></span>' +
+            '<span class="spoon-game__stat spoon-game__stat--best">Рекорд: <b class="spoon-game__best">0</b></span>' +
+            '<span class="spoon-game__stat spoon-game__stat--lives" title="Спасённые жизни (даёт бриллиантовая ложка)">Жизни: <b class="spoon-game__lives">0</b></span>' +
+          '</div>' +
+        '</header>' +
+        '<div class="spoon-game__stage">' +
+          '<canvas class="spoon-game__canvas" aria-label="Игровое поле"></canvas>' +
+          '<div class="spoon-game__toast" aria-live="polite"></div>' +
+          '<div class="spoon-game__bonus" role="status">' +
+            '<span class="spoon-game__bonus-icon">🎁</span>' +
+            '<span class="spoon-game__bonus-text">Ты выиграла дополнительный мини-приз!</span>' +
+          '</div>' +
+          '<div class="spoon-game__rules">' +
+            '<div class="spoon-game__rules-card">' +
+              '<p class="spoon-game__rules-title">Правила</p>' +
+              '<ul class="spoon-game__rules-list">' +
+                '<li><span class="spoon-game__rules-icon">🥄</span><span>Серебристая ложка — <b>+1 очко</b></span></li>' +
+                '<li><span class="spoon-game__rules-icon">✨</span><span>Золотая ложка — <b>+2 очка</b> <i>(редкая)</i></span></li>' +
+                '<li><span class="spoon-game__rules-icon">💎</span><span>Бриллиантовая — <b>+1 жизнь</b> <i>(до 3)</i></span></li>' +
+                '<li><span class="spoon-game__rules-icon">❤️</span><span>Пропуск ложки — тратится жизнь, без жизней — Game Over</span></li>' +
+                '<li><span class="spoon-game__rules-icon">🎁</span><span>На <b>100 очках</b> — дополнительный мини-приз!</span></li>' +
+              '</ul>' +
+              '<button type="button" class="spoon-game__rules-start">Начать игру</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="spoon-game__overlay">' +
+            '<p class="spoon-game__over-text">Ложка упала!</p>' +
+            '<p class="spoon-game__over-score">Ты поймал: <b class="spoon-game__final-score">0</b></p>' +
+            '<p class="spoon-game__over-best">Рекорд: <b class="spoon-game__final-best">0</b></p>' +
+            '<button type="button" class="spoon-game__again">Сыграть ещё</button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="spoon-game__hint">Управляй ведром мышкой, пальцем или стрелками ← →. Обычная ложка — +1, золотая — +2 (редкая), бриллиантовая — +1 жизнь (очень редкая, спасает один пропуск). На 100 очках — дополнительный мини-приз!</p>' +
+      '</div>';
+
+    document.body.appendChild(root);
+
+    spoonGame.root = root;
+    spoonGame.canvas = root.querySelector('.spoon-game__canvas');
+    spoonGame.ctx = spoonGame.canvas ? spoonGame.canvas.getContext('2d') : null;
+    spoonGame.scoreEl = root.querySelector('.spoon-game__score');
+    spoonGame.bestEl = root.querySelector('.spoon-game__best');
+    spoonGame.livesEl = root.querySelector('.spoon-game__lives');
+    spoonGame.livesWrapEl = root.querySelector('.spoon-game__stat--lives');
+    spoonGame.bonusEl = root.querySelector('.spoon-game__bonus');
+    spoonGame.toastEl = root.querySelector('.spoon-game__toast');
+    spoonGame.overlayEl = root.querySelector('.spoon-game__overlay');
+    spoonGame.rulesEl = root.querySelector('.spoon-game__rules');
+    spoonGame.finalScoreEl = root.querySelector('.spoon-game__final-score');
+    spoonGame.finalBestEl = root.querySelector('.spoon-game__final-best');
+    spoonGame.hintEl = root.querySelector('.spoon-game__hint');
+
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-spoon-close]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSpoonGame();
+      }
+    });
+
+    const rulesStart = root.querySelector('.spoon-game__rules-start');
+    if (rulesStart) {
+      rulesStart.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        spoonStartRun();
+      });
+    }
+
+    const again = root.querySelector('.spoon-game__again');
+    if (again) {
+      again.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        spoonStartRun();
+      });
+    }
+
+    const stage = root.querySelector('.spoon-game__stage');
+    spoonGame.onPointerMove = (e) => {
+      if (!spoonGame.isOpen) return;
+      const clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      if (typeof clientX !== 'number') return;
+      spoonGame.bucket.targetX = spoonPointerX(clientX);
+    };
+    spoonGame.onPointerDown = (e) => {
+      if (!spoonGame.isOpen) return;
+      const clientX = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      if (typeof clientX !== 'number') return;
+      spoonGame.bucket.targetX = spoonPointerX(clientX);
+    };
+    stage.addEventListener('mousemove', spoonGame.onPointerMove);
+    stage.addEventListener('mousedown', spoonGame.onPointerDown);
+    stage.addEventListener('touchstart', spoonGame.onPointerMove, { passive: true });
+    stage.addEventListener('touchmove', spoonGame.onPointerMove, { passive: true });
+
+    spoonGame.onResize = () => {
+      if (!spoonGame.isOpen) return;
+      spoonResize();
+    };
+    window.addEventListener('resize', spoonGame.onResize);
+
+    return root;
+  }
+
+  function openSpoonGame() {
+    if (spoonGame.isOpen) return;
+    ensureSpoonGameDOM();
+    spoonGame.isOpen = true;
+    spoonGame.best = loadSpoonBest();
+    // Новое открытие — показываем экран правил, поэтому нижняя подсказка
+    // снова скрыта (она вернулась при закрытии предыдущей модалки игры).
+    spoonSetHintHidden(true);
+    spoonGame.root.hidden = false;
+    // форсируем reflow, чтобы transition сработал после снятия hidden
+    void spoonGame.root.offsetWidth;
+    requestAnimationFrame(() => {
+      if (spoonGame.root) spoonGame.root.classList.add('spoon-game--open');
+    });
+    spoonBindKeys();
+    spoonResize();
+    // Перед стартом показываем экран правил: ложки не падают, таймеры не идут.
+    spoonPrepareRun();
+  }
+
+  function closeSpoonGame() {
+    spoonGame.isOpen = false;
+    spoonGame.running = false;
+    spoonGame.rulesPending = false;
+    spoonStopRaf();
+    spoonClearTimers();
+    spoonUnbindKeys();
+    // Возвращаем нижнюю подсказку под игровым полем при закрытии модалки игры
+    // (× / Esc / клик по фону) — перед следующим открытием.
+    spoonSetHintHidden(false);
+    if (spoonGame.root) {
+      spoonGame.root.classList.remove('spoon-game--open');
+      const root = spoonGame.root;
+      spoonSetTimeout(() => {
+        if (!spoonGame.isOpen) root.hidden = true;
+      }, 300);
+    }
+    if (spoonGame.overlayEl) spoonGame.overlayEl.classList.remove('is-visible');
+    if (spoonGame.rulesEl) spoonGame.rulesEl.classList.remove('is-visible');
+    if (spoonGame.bonusEl) spoonGame.bonusEl.classList.remove('is-visible');
+    if (spoonGame.toastEl) spoonGame.toastEl.classList.remove('is-visible');
+    spoonGame.toastTimer = null;
   }
 
   /* ---------- Ночное ограничение (00:00–04:59 для сегодняшнего дня) ---------- */
@@ -1024,6 +2208,7 @@
     els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
     setPhotoSrc(els.modalPhoto, item.day, item.photo);
     setHandwritingDay(item.day);
+    setHotspotDay(item.day);
     renderGift(item);
 
     els.modal.hidden = false;
@@ -1046,6 +2231,7 @@
     els.modal.classList.remove('modal--open');
     document.body.classList.remove('no-scroll');
     stopHandwritingTyping();
+    closeSpoonGame();
     setTimeout(() => {
       els.modal.hidden = true;
       if (lastFocused && typeof lastFocused.focus === 'function') {
@@ -1905,6 +3091,7 @@
     initPhotoStack();
     initTapBurst();
     ensureModalHandwriting();
+    ensureSpoonHotspot();
 
     // Восстанавливаем открытые ячейки
     opened.forEach((day) => {

@@ -2228,3 +2228,532 @@ button { font-family: inherit; color: inherit; }
   .gift-box__shadow { transform: none !important; }
 }
 
+/* ============================================================
+   ПАСХАЛКА ДНЯ 23 — «ПОЙМАЙ ВСЕ ЛОЖКИ!»
+   ------------------------------------------------------------
+   1) .spoon-hotspot — невидимая кликабельная зона поверх фото
+      в модалке (левый мусорный «бак» на картинке 23-го дня).
+      Показывается ТОЛЬКО для 23-го дня: .modal__card[data-day="23"].
+      Координаты — в процентах от .modal__photo-wrap.
+   2) .spoon-game — полноэкранный overlay + canvas-игра.
+   ============================================================ */
+
+/* ---------- 1. Хотспот на мусорке ----------
+   Только по контуру ведра и торчащих ложек: без бейджей, иконок и подложек.
+   Пульсирует только свечение/обводка по краю (box-shadow + outline),
+   БЕЗ transform: scale() — правый край не наползает на собаку. */
+
+.spoon-hotspot {
+  display: none;
+  position: absolute;
+  left: 1.5%;
+  top: 53.5%;
+  width: 8.2%;
+  height: 18.5%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px 14px 20px 20px;
+  background: transparent;
+  cursor: pointer;
+  z-index: 6;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, .55),
+    0 0 10px 1px rgba(255, 236, 170, .34);
+  outline: 1px solid rgba(212, 175, 55, .38);
+  outline-offset: 0;
+  animation: spoonHotspotPulse 2.1s ease-in-out infinite;
+  transition: box-shadow .25s ease, outline-color .25s ease;
+}
+
+.spoon-hotspot::before,
+.spoon-hotspot::after { display: none; }
+
+.modal__card[data-day="23"] .spoon-hotspot.is-visible {
+  display: block;
+}
+
+/* При наведении — пульсация стихает, свечение по краю ровное и чуть ярче */
+.spoon-hotspot:hover,
+.spoon-hotspot:focus-visible {
+  cursor: pointer;
+  outline: 1.5px solid rgba(212, 175, 55, .95);
+  animation-play-state: paused;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(212, 175, 55, .95),
+    0 0 20px 3px rgba(255, 226, 143, .62),
+    0 0 34px 5px rgba(212, 175, 55, .3);
+}
+
+.spoon-hotspot:active {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(212, 175, 55, 1),
+    0 0 12px 2px rgba(255, 226, 143, .5);
+}
+
+/* Пульсация строго по контуру: свечение + обводка, без transform */
+@keyframes spoonHotspotPulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1px rgba(212, 175, 55, .45),
+      0 0 8px 1px rgba(255, 236, 170, .28);
+    outline-color: rgba(212, 175, 55, .35);
+    opacity: .86;
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1.5px rgba(212, 175, 55, .92),
+      0 0 20px 4px rgba(255, 226, 143, .55),
+      0 0 36px 6px rgba(212, 175, 55, .26);
+    outline-color: rgba(212, 175, 55, .88);
+    opacity: 1;
+  }
+}
+
+/* ---------- 2. Окно игры ---------- */
+
+.spoon-game {
+  position: fixed;
+  inset: 0;
+  z-index: 140;              /* выше модалки (80) и конфетти (120) */
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 2vw, 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+
+.spoon-game[hidden] { display: none; }
+
+.spoon-game.spoon-game--open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.spoon-game__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(74, 53, 49, .5);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+.spoon-game__card {
+  position: relative;
+  width: min(94vw, 460px);
+  max-height: min(94vh, 760px);
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 2vw, 18px);
+  border-radius: clamp(20px, 2.6vw, 28px);
+  border: 1px solid rgba(212, 175, 55, .5);
+  background: linear-gradient(180deg, #fbf4ea, #f6ecdc 60%, #f3e7d5);
+  box-shadow:
+    0 44px 90px -26px rgba(74, 53, 49, .55),
+    inset 0 1px 0 #fff;
+  transform: scale(.9);
+  opacity: 0;
+  transition:
+    transform .5s cubic-bezier(.22, 1, .36, 1),
+    opacity .5s cubic-bezier(.22, 1, .36, 1);
+}
+
+.spoon-game--open .spoon-game__card {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.spoon-game__close {
+  position: absolute;
+  top: clamp(10px, 1.4vw, 14px);
+  right: clamp(10px, 1.4vw, 14px);
+  z-index: 5;
+  width: clamp(32px, 3.4vw, 38px);
+  height: clamp(32px, 3.4vw, 38px);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 248, 240, .92);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 14px -6px rgba(74, 53, 49, .45), inset 0 0 0 1px rgba(212, 175, 55, .5);
+  transition: transform .2s ease, background .2s ease;
+}
+
+.spoon-game__close:hover {
+  transform: rotate(90deg) scale(1.06);
+  background: #fff;
+}
+
+.spoon-game__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-right: 44px;      /* местечко под крестик */
+  margin-bottom: 10px;
+}
+
+.spoon-game__title {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(19px, 2.8vw, 26px);
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.spoon-game__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: clamp(12px, 1.5vw, 14px);
+  font-weight: 700;
+  color: rgba(74, 53, 49, .78);
+}
+
+.spoon-game__stat b {
+  color: #A8842A;
+  font-weight: 800;
+}
+
+/* Счётчик спасённых жизней рядом со счётом и рекордом */
+.spoon-game__stat--lives b {
+  color: #2E7FA6;
+}
+
+.spoon-game__stat--lives.has-lives b {
+  color: #1E88C4;
+  text-shadow: 0 0 10px rgba(120, 205, 245, .9);
+}
+
+.spoon-game__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: clamp(14px, 2vw, 20px);
+  overflow: hidden;
+  border: 1px solid rgba(212, 175, 55, .45);
+  box-shadow: inset 0 0 0 1px rgba(74, 53, 49, .06);
+  background: linear-gradient(180deg, #FBF4E6, #DDE6DC);
+  touch-action: none;       /* чтобы touch-движение управляло ведром */
+}
+
+.spoon-game__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Короткий тост внутри поля: «+1 жизнь», «Спасена жизнью!» */
+.spoon-game__toast {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  z-index: 4;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: clamp(12px, 1.6vw, 14px);
+  font-weight: 800;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  color: #3A2A26;
+  background: rgba(255, 249, 234, .96);
+  border: 1px solid rgba(212, 175, 55, .65);
+  box-shadow: 0 12px 22px -12px rgba(74, 53, 49, .7), inset 0 1px 0 #fff;
+  transform: translate(-50%, -12px) scale(.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease, transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+
+.spoon-game__toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.spoon-game__toast.is-life {
+  color: #1B6F98;
+  border-color: rgba(120, 205, 245, .85);
+  background: linear-gradient(180deg, #F2FBFF, #DCF3FF);
+  box-shadow: 0 12px 24px -10px rgba(46, 127, 166, .8), inset 0 1px 0 #fff;
+}
+
+/* Баннер «дополнительный мини-приз» на 100 очках — в стиле адвента */
+.spoon-game__bonus {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(86%, 300px);
+  padding: 12px 20px;
+  border-radius: 18px;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(13px, 1.9vw, 16px);
+  line-height: 1.25;
+  text-align: left;
+  color: #3A2A26;
+  background: linear-gradient(180deg, #FFF9EA, #F6E7BF 70%, #F0DBA6);
+  border: 1px solid rgba(212, 175, 55, .8);
+  box-shadow:
+    0 24px 40px -18px rgba(74, 53, 49, .75),
+    0 0 0 6px rgba(255, 238, 178, .28),
+    inset 0 1px 0 #fff;
+  transform: translate(-50%, -50%) scale(.82);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1);
+}
+
+.spoon-game__bonus.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.spoon-game__bonus-icon {
+  font-size: clamp(22px, 3.2vw, 28px);
+  line-height: 1;
+  filter: drop-shadow(0 4px 6px rgba(160, 125, 30, .45));
+}
+
+.spoon-game__bonus.is-visible .spoon-game__bonus-icon {
+  animation: spoonBonusGift 1.1s ease-in-out infinite;
+}
+
+@keyframes spoonBonusGift {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  50% { transform: rotate(6deg) scale(1.08); }
+}
+
+/* Экран правил перед стартом — поверх игрового поля, в стиле адвента */
+.spoon-game__rules {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(10px, 2.4vw, 18px);
+  background: rgba(251, 244, 234, .9);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+
+.spoon-game__rules.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.spoon-game__rules-card {
+  width: 100%;
+  max-width: 340px;
+  padding: clamp(12px, 2.2vw, 18px) clamp(14px, 2.6vw, 20px);
+  border-radius: 18px;
+  border: 1px solid rgba(212, 175, 55, .6);
+  background: linear-gradient(180deg, #FFF9EA, #F6ECDA 70%, #F3E7D5);
+  box-shadow:
+    0 24px 44px -20px rgba(74, 53, 49, .7),
+    inset 0 1px 0 #fff;
+  text-align: left;
+}
+
+.spoon-game__rules-title {
+  margin: 0 0 8px;
+  text-align: center;
+  font-family: 'Marck Script', 'Caveat', cursive;
+  font-weight: 400;
+  font-size: clamp(24px, 5vw, 30px);
+  line-height: 1.05;
+  color: var(--text);
+}
+
+.spoon-game__rules-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: clamp(12px, 1.6vw, 13.5px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgba(74, 53, 49, .86);
+}
+
+.spoon-game__rules-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.spoon-game__rules-list b {
+  color: #A8842A;
+  font-weight: 800;
+}
+
+.spoon-game__rules-list i {
+  font-style: normal;
+  color: rgba(74, 53, 49, .55);
+  font-weight: 600;
+}
+
+.spoon-game__rules-icon {
+  flex: 0 0 auto;
+  width: 1.3em;
+  text-align: center;
+  font-size: 1.05em;
+  line-height: 1.3;
+}
+
+.spoon-game__rules-start {
+  display: block;
+  width: 100%;
+  padding: 12px 24px;
+  border: 1px solid rgba(200, 155, 43, .65);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: clamp(12px, 1.4vw, 13px);
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  box-shadow: 0 12px 20px -10px rgba(160, 125, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.spoon-game__rules-start:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+  box-shadow: 0 16px 26px -12px rgba(160, 125, 30, .95), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+.spoon-game__rules-start:active { transform: translateY(0) scale(.97); }
+
+.spoon-game__rules-start:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+/* Оверлей Game Over */
+.spoon-game__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px;
+  text-align: center;
+  background: rgba(251, 244, 234, .88);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+
+.spoon-game__overlay.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.spoon-game__over-text {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(20px, 3vw, 28px);
+  color: var(--text);
+}
+
+.spoon-game__over-score,
+.spoon-game__over-best {
+  margin: 0;
+  font-size: clamp(13px, 1.7vw, 15px);
+  font-weight: 700;
+  color: rgba(74, 53, 49, .8);
+}
+
+.spoon-game__over-score b,
+.spoon-game__over-best b {
+  color: #A8842A;
+  font-weight: 800;
+}
+
+.spoon-game__again {
+  margin-top: 8px;
+  padding: 12px 28px;
+  border: 1px solid rgba(200, 155, 43, .65);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: clamp(12px, 1.4vw, 13px);
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  box-shadow: 0 12px 20px -10px rgba(160, 125, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.spoon-game__again:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+  box-shadow: 0 16px 26px -12px rgba(160, 125, 30, .95), inset 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+.spoon-game__again:active { transform: translateY(0) scale(.97); }
+
+.spoon-game__again:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+.spoon-game__hint {
+  margin: 10px 2px 2px;
+  text-align: center;
+  font-size: clamp(11px, 1.4vw, 12.5px);
+  font-weight: 600;
+  line-height: 1.4;
+  color: rgba(74, 53, 49, .62);
+}
+
+/* Пока идёт забег (или показан стартовый экран правил), нижняя подсказка
+   под игровым полем скрыта: script.js ставит элементу hidden при нажатии
+   «Начать игру» и снимает его при закрытии модалки игры (× / Esc). */
+.spoon-game__hint[hidden] { display: none !important; }
+
+/* Уважение к «уменьшить движение»: без пульсаций и зума окна */
+@media (prefers-reduced-motion: reduce) {
+  .spoon-hotspot { animation: none; transform: none; }
+  .spoon-hotspot:hover, .spoon-hotspot:focus-visible { transform: none; }
+  .spoon-hotspot { transition: none; }
+  .spoon-game__card { transition-duration: .01ms; }
+  .spoon-game--open .spoon-game__card { transform: none; }
+  .spoon-game__toast { transition: none; transform: translate(-50%, 0); }
+  .spoon-game__bonus { transition: none; transform: translate(-50%, -50%); }
+  .spoon-game__bonus.is-visible .spoon-game__bonus-icon { animation: none; }
+  .spoon-game__rules { transition: none; }
+}
+
+@media (max-width: 560px) {
+  .spoon-game__card { width: min(96vw, 460px); }
+  .spoon-game__stage { aspect-ratio: 3 / 4; }
+}
+
+
