@@ -970,6 +970,15 @@ button { font-family: inherit; color: inherit; }
   box-shadow: 0 16px 26px -12px rgba(160, 125, 30, .95), inset 0 1px 0 rgba(255, 255, 255, .5);
 }
 
+/* Кнопка-ссылка (день 24, gift.linkUrl) рендерится как <a> — убираем подчёркивание */
+a.gift-action__btn,
+a.gift-action__btn:visited,
+a.gift-action__btn:hover,
+a.gift-action__btn:focus,
+a.gift-action__btn:active {
+  text-decoration: none;
+}
+
 .gift-action__btn:active { transform: translateY(0) scale(.97); }
 
 .gift-action__btn:focus-visible {
@@ -2309,6 +2318,139 @@ button { font-family: inherit; color: inherit; }
     outline-color: rgba(212, 175, 55, .88);
     opacity: 1;
   }
+}
+
+/* ============================================================
+   ДЕНЬ 24 — ТОЛЬКО КАРТИНКА + ХОТСПОТ-ССЫЛКА НА ВИДЕО
+   ------------------------------------------------------------
+   Карточка получает класс .modal__card--photo-link (только day === 24):
+   - нижний текстовый блок (заголовок/письмо/кнопка) скрывается;
+   - подпись «Письмо Kinder» поверх фото скрывается;
+   - сама область фото (.modal__photo-wrap) остаётся <figure>,
+     а не <a>: кликабельна ТОЛЬКО красная лента «СМОТРЕТЬ ВИДЕО»;
+   - поверх ленты — единственный хотспот-ссылка (.modal__photo-hotspot),
+     строго left: 33%, top: 67%, width: 34%, height: 8% — без текста,
+     рамки и фона.
+   Координаты хотспота — в процентах от площади картинки (864×1152, ratio 3:4).
+   ============================================================ */
+
+.modal__card.modal__card--photo-link .modal__body { display: none; }
+.modal__card.modal__card--photo-link .modal__caption { display: none; }
+
+/* Карточка целиком под картинку: без рамки, фона, тени и отступов.
+   Картинка задаёт высоту сама (height: auto, max-height: 90dvh). */
+.modal__card.modal__card--photo-link {
+  width: auto;
+  max-width: min(92vw, 540px);
+  max-height: 90dvh;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.modal__card.modal__card--photo-link .modal__photo-wrap {
+  position: relative;
+  width: 100%;
+  height: auto;
+  max-height: 90dvh;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: visible;
+}
+
+/* Картинка письма: width 100%, height auto, contain без обрезки,
+   высота ограничена 90dvh — по ней же масштабируется и хотспот. */
+.modal__card.modal__card--photo-link .modal__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 90dvh;
+  object-fit: contain;
+  object-position: center;
+  border: none;
+  outline: none;
+  border-radius: 16px;
+}
+
+/* Никаких псевдоэлементов, outline и фонов по краям у модалки/обёртки/картинки */
+.modal__card.modal__card--photo-link::before,
+.modal__card.modal__card--photo-link::after,
+.modal__card.modal__card--photo-link .modal__photo-wrap::before,
+.modal__card.modal__card--photo-link .modal__photo-wrap::after,
+.modal__card.modal__card--photo-link .modal__photo::before,
+.modal__card.modal__card--photo-link .modal__photo::after {
+  content: none;
+  display: none;
+}
+
+/* Кнопка закрытия — поверх картинки, без белой подложки/рамки */
+.modal__card.modal__card--photo-link .modal__close {
+  top: 10px;
+  right: 10px;
+  z-index: 7;
+}
+
+/* Сама кликабельная зона поверх красной ленты «СМОТРЕТЬ ВИДЕО» на картинке.
+   Координаты — строго 33% / 67% / 34% / 8% от площади обёртки, которую
+   целиком занимает письмо: зона масштабируется вместе с картинкой. */
+.modal__photo-hotspot {
+  display: none;
+  position: absolute;
+  left: 33%;
+  top: 67%;
+  width: 34%;
+  height: 8%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 0;
+  color: transparent;
+  cursor: pointer;
+  z-index: 6;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.modal__card.modal__card--photo-link .modal__photo-hotspot { display: block; }
+
+.modal__photo-hotspot:hover,
+.modal__photo-hotspot:focus-visible,
+.modal__photo-hotspot:active {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Мобилка: та же картинка, без белой рамки и отступов */
+@media (max-width: 650px) {
+  .modal__card.modal__card--photo-link {
+    max-width: min(92vw, 540px);
+    max-height: 90dvh;
+    padding: 0;
+  }
+  .modal__card.modal__card--photo-link .modal__photo,
+  .modal__card.modal__card--photo-link .modal__photo-wrap {
+    max-height: 90dvh;
+  }
+}
+
+@media (max-width: 520px) {
+  .modal__card.modal__card--photo-link { padding: 0; }
+  .modal__card.modal__card--photo-link .modal__close { top: 8px; right: 8px; }
 }
 
 /* ---------- 2. Окно игры ---------- */

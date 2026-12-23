@@ -116,12 +116,16 @@ const ADVENT_DATA = [
     day: 24,
     tint: 'cream',
     span: 'tall',
-    title: 'ЖУК УХОДИ ЕЩЕ РАНО',
-    caption: 'ЖУК УХОДИ ЕЩЕ РАНО',
+    title: 'Письмо Kinder',
+    caption: 'Письмо Kinder',
+    photo: 'images/24.jpeg',
+    videoUrl: 'https://xn--2027-f4dgh2b8akd7m.xn--d1achhqu.xn--p1ai/api/video/get/f4553cc3-ae6f-4c26-989c-c98ee55a0d5d/c76c6f6f-54b2-43d3-a95f-a6be93d631c8?utm_source=wim&utm_medium=email&utm_campaign=kinder_NY27&utm_content=video_start_011226',
     gift: {
       type: 'text',
-      text: 'ЖУК УХОДИ ЕЩЕ РАНО',
-      sign: 'ЖУК УХОДИ ЕЩЕ РАНО'
+      text: 'Тебя ждёт видеописьмо от Kinder — нажми на кнопку ниже, чтобы посмотреть его.',
+      sign: 'Kinder',
+      buttonLabel: 'СМОТРЕТЬ ВИДЕО',
+      linkUrl: 'https://xn--2027-f4dgh2b8akd7m.xn--d1achhqu.xn--p1ai/api/video/get/f4553cc3-ae6f-4c26-989c-c98ee55a0d5d/c76c6f6f-54b2-43d3-a95f-a6be93d631c8?utm_source=wim&utm_medium=email&utm_campaign=kinder_NY27&utm_content=video_start_011226'
     }
   },
 

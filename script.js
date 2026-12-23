@@ -31,6 +31,8 @@
     modalCard: document.querySelector('.modal__card'),
     modalPhoto: document.getElementById('modal-photo'),
     modalPhotoWrap: document.querySelector('.modal__photo-wrap'),
+    // Ссылка-хотспот дня 24 живёт прямо над кнопкой на картинке; после
+    // переключения на другой день она удаляется, а обёртка остаётся <figure>.
     modalCaption: document.getElementById('modal-caption'),
     modalDay: document.getElementById('modal-day'),
     modalTitle: document.getElementById('modal-title'),
@@ -1916,6 +1918,54 @@
   }
 
 
+  /* ---------- День 24: фото + хотспот-ссылка на видео ---------- */
+
+  // Для дня 24 модалка показывает картинку письма, а поверх кнопки на самой
+  // картинке лежит единственная кликабельная ссылка <a> (в новой вкладке).
+  // Ни сама картинка, ни её обёртка ссылкой не являются и обработчиков не имеют.
+  const DAY_PHOTO_HOTSPOT = {
+    24: 'https://xn--2027-f4dgh2b8akd7m.xn--d1achhqu.xn--p1ai/api/video/get/f4553cc3-ae6f-4c26-989c-c98ee55a0d5d/c76c6f6f-54b2-43d3-a95f-a6be93d631c8?utm_source=wim&utm_medium=email&utm_campaign=kinder_NY27&utm_content=video_start_011226'
+  };
+
+  /**
+   * Включает/выключает ссылку-хотспот поверх фото (только для дня из
+   * DAY_PHOTO_HOTSPOT). Обёртка фото всегда остаётся <figure>: переносится
+   * только сам хотспот, чтобы не плодить дубли.
+   */
+  function setPhotoLinkDay(day) {
+    const card = els.modalCard;
+    const wrap = els.modalPhotoWrap;
+    if (!card || !wrap) return;
+
+    // Хотспот-«мусорка» (день 23) живёт внутри той же обёртки фото.
+    const spoonHotspot = wrap.querySelector('.spoon-hotspot');
+
+    const url = DAY_PHOTO_HOTSPOT[Number(day)];
+    card.classList.toggle('modal__card--photo-link', !!url);
+
+    // Хотспот-ссылка над кнопкой «СМОТРЕТЬ ВИДЕО» — единственный кликабельный
+    // элемент письма: <a target="_blank">, а не кнопка, чтобы работала честная ссылка.
+    let hotspot = wrap.querySelector('.modal__photo-hotspot');
+
+    if (!url) {
+      if (hotspot && hotspot.parentNode) hotspot.parentNode.removeChild(hotspot);
+      return;
+    }
+
+    if (!hotspot) {
+      hotspot = document.createElement('a');
+      hotspot.className = 'modal__photo-hotspot';
+      hotspot.setAttribute('aria-label', 'Смотреть видеопоздравление от Kinder');
+      hotspot.target = '_blank';
+      hotspot.rel = 'noopener noreferrer';
+      wrap.appendChild(hotspot);
+    }
+    hotspot.href = url;
+
+    if (spoonHotspot && !wrap.contains(spoonHotspot)) wrap.appendChild(spoonHotspot);
+    els.spoonHotspot = spoonHotspot || els.spoonHotspot;
+  }
+
   /* ---------- Модальное окно ---------- */
 
   function esc(str) {
@@ -1989,6 +2039,9 @@
     const g = item.gift || {};
     els.modalGift.innerHTML = '';
 
+    // День 24: ссылка-хотспот — на самой картинке, без карточки и кнопки внизу.
+    if (DAY_PHOTO_HOTSPOT[Number(item.day)]) return;
+
     if (g.type === 'certificate') {
       const cert = document.createElement('div');
       cert.className = 'cert';
@@ -2038,6 +2091,27 @@
       note.className = 'gift-note';
       note.textContent = g.note;
       letter.appendChild(note);
+    }
+
+    // День 24: ссылка-хотспот на саму картинку (подпись «Письмо Kinder» поверх
+    // фото не нужна — вместо неё невидимая зона клика над кнопкой на картинке).
+    if (DAY_PHOTO_HOTSPOT[Number(item.day)]) return;
+
+    // Ссылка-кнопка «СМОТРЕТЬ ВИДЕО» (день 24): открывает видео в новой вкладке,
+    // не отмечая подарок забранным и не ломая логику «Забрать подарок» у других дней.
+    if (g.linkUrl) {
+      const linkWrap = document.createElement('div');
+      linkWrap.className = 'gift-action';
+
+      const linkBtn = document.createElement('a');
+      linkBtn.className = 'gift-action__btn';
+      linkBtn.href = g.linkUrl;
+      linkBtn.target = '_blank';
+      linkBtn.rel = 'noopener noreferrer';
+      linkBtn.textContent = g.buttonLabel || 'Смотреть видео';
+      linkWrap.appendChild(linkBtn);
+      letter.appendChild(linkWrap);
+      return;
     }
 
     // Кнопка действия (по умолчанию — «Забрать подарок»). Если у дня задан
@@ -2198,18 +2272,28 @@
     if (!els.modal) return;
     lastFocused = document.activeElement;
 
-    els.modalTitle.textContent = item.title || '';
+    const isPhotoLinkDay = !!DAY_PHOTO_HOTSPOT[Number(item.day)];
+
+    // День 24: только картинка + хотспот-ссылка на видео, без текста и кнопки.
+    els.modalTitle.textContent = isPhotoLinkDay ? '' : (item.title || '');
     // Плашка «День N · N декабря» убрана из карточки: скрываем её полностью.
     if (els.modalDay) {
       els.modalDay.hidden = true;
       els.modalDay.textContent = '';
     }
-    els.modalCaption.textContent = item.caption || '';
-    els.modalPhoto.alt = item.caption || ('Фото за ' + item.day + ' декабря');
+    els.modalCaption.textContent = isPhotoLinkDay ? '' : (item.caption || '');
+    els.modalPhoto.alt = isPhotoLinkDay
+      ? 'Видеопоздравление от Kinder'
+      : (item.caption || ('Фото за ' + item.day + ' декабря'));
     setPhotoSrc(els.modalPhoto, item.day, item.photo);
+    setPhotoLinkDay(item.day);
     setHandwritingDay(item.day);
     setHotspotDay(item.day);
-    renderGift(item);
+    if (isPhotoLinkDay) {
+      els.modalGift.innerHTML = '';
+    } else {
+      renderGift(item);
+    }
 
     els.modal.hidden = false;
     document.body.classList.add('no-scroll');
