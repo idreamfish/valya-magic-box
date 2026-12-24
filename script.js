@@ -2093,7 +2093,8 @@
     skipBtn: null,
     peekBtn: null,
     muteBtn: null,
-    levelEl: null
+    levelEl: null,
+    fxTimers: new Set()   // таймеры финальной анимации (10/10), гасим отдельно
   };
 
   /** Регистрирует таймер мини-игры, чтобы гарантированно погасить его при закрытии. */
@@ -2124,6 +2125,77 @@
       arr[j] = tmp;
     }
     return arr;
+  }
+
+  /* ---------- Финальная анимация 10-го уровня (day === 25) ---------- */
+
+  const MENU_CONFETTI_ICONS = ['🍳', '🍓', '🫐', '🍑', '☕', '🥐'];
+
+  /** Снимает все частицы конфетти и гасит таймеры финальной анимации. */
+  function menuClearFinalFx() {
+    menuGame.fxTimers.forEach((id) => clearTimeout(id));
+    menuGame.fxTimers.clear();
+    if (!menuGame.root) return;
+    const layer = menuGame.root.querySelector('.menu-game__confetti');
+    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+    const phrase = menuGame.root.querySelector('.menu-game__final-phrase');
+    if (phrase && phrase.parentNode) phrase.parentNode.removeChild(phrase);
+  }
+
+  /** Таймер финальной анимации (не попадает в общий menuClearTimers). */
+  function menuFxTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      menuGame.fxTimers.delete(id);
+      fn();
+    }, ms);
+    menuGame.fxTimers.add(id);
+    return id;
+  }
+
+  /**
+   * Победный финиш 10-го уровня: акцентная фраза «Сюрприз ждёт дома!»
+   * и разлёт DOM-конфетти с иконками завтрака из области фразы.
+   */
+  function menuPlayFinale() {
+    if (!menuGame.root) return;
+    menuClearFinalFx();
+
+    const phrase = document.createElement('p');
+    phrase.className = 'menu-game__final-phrase';
+    phrase.textContent = 'Сюрприз ждёт дома!';
+    menuGame.root.appendChild(phrase);
+
+    const layer = document.createElement('div');
+    layer.className = 'menu-game__confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    menuGame.root.appendChild(layer);
+    void layer.offsetWidth;
+
+    const total = 30;
+    for (let i = 0; i < total; i += 1) {
+      const angle = (Math.PI * 2 * i) / total + (Math.random() - 0.5) * 0.8;
+      const dist = 70 + Math.random() * 170;
+      const dx = (Math.cos(angle) * dist).toFixed(1);
+      const dy = (Math.sin(angle) * dist * 0.85 - 26).toFixed(1);
+      const rot = (((Math.random() < 0.5) ? -1 : 1) * (140 + Math.random() * 320)).toFixed(0);
+      const dur = (2.2 + Math.random() * 0.6).toFixed(2);   // 2.2–2.8 сек
+      const delay = (Math.random() * 0.22).toFixed(2);
+
+      const piece = document.createElement('span');
+      piece.className = 'menu-game__confettus';
+      piece.textContent = MENU_CONFETTI_ICONS[i % MENU_CONFETTI_ICONS.length];
+      piece.style.setProperty('--cdx', dx + 'px');
+      piece.style.setProperty('--cdy', dy + 'px');
+      piece.style.setProperty('--crot', rot + 'deg');
+      piece.style.setProperty('--cdur', dur + 's');
+      piece.style.setProperty('--cdel', delay + 's');
+      piece.style.setProperty('--csize', (14 + Math.random() * 12).toFixed(1) + 'px');
+      layer.appendChild(piece);
+    }
+
+    menuFxTimeout(() => {
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+    }, 3000);
   }
 
   /** Кнопка «Меню» внизу карточки дня 25 (создаётся один раз). */
@@ -2263,6 +2335,7 @@
         e.preventDefault();
         e.stopPropagation();
         const next = Number(again.dataset.next) || 1;
+        menuClearFinalFx();
         if (next === 1) menuGame.peekLeft = 1;
         menuStartLevel(next);
         return;
@@ -2428,6 +2501,7 @@
     if (menuGame.phase !== 'collect' && menuGame.phase !== 'show' && menuGame.phase !== 'hide') return;
 
     menuClearTimers();
+    menuClearFinalFx();
     menuGame.peekUntil = 0;
     menuGame.phase = 'result';
 
@@ -2517,6 +2591,7 @@
     menuGame.best = Math.max(menuGame.best, loadMenuBest());
 
     ensureMenuGameDOM();
+    menuClearFinalFx();
     if (menuGame.root) {
       menuGame.root.hidden = false;
       menuGame.root.classList.remove('is-result', 'is-win', 'is-collect', 'is-dense', 'is-dense-8');
@@ -2678,6 +2753,9 @@
   function menuShowResult(correct) {
     const wordCount = menuGame.target.length || menuWordCount(menuGame.level);
     const allRight = correct === wordCount;
+    const isFinalLevel = menuGame.level >= MENU_GAME_LEVELS;
+    const hasNextLevel = allRight && !isFinalLevel;
+    menuClearFinalFx();
     if (menuGame.root) {
       menuGame.root.classList.toggle('is-win', allRight);
       menuGame.root.classList.add('is-result');
@@ -2701,8 +2779,8 @@
       }, 1300);
     }
 
-    const isFinalLevel = menuGame.level >= MENU_GAME_LEVELS;
-    const hasNextLevel = allRight && !isFinalLevel;
+    // Финал 10-го уровня: акцентная фраза + разлёт конфетти-иконок завтрака
+    if (allRight && isFinalLevel) menuPlayFinale();
 
     if (menuGame.messageEl) {
       if (allRight) {
@@ -2748,6 +2826,7 @@
     menuGame.revealed = [];
     menuGame.peekUntil = 0;
     menuClearTimers();
+    menuClearFinalFx();
     if (menuGame.root) {
       menuGame.root.classList.remove('menu-game--open', 'is-result', 'is-win', 'is-collect', 'is-rules', 'is-dense', 'is-dense-8');
       menuGame.root.hidden = true;

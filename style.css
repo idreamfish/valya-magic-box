@@ -3851,6 +3851,110 @@ a.gift-action__btn:active {
   }
 }
 
+/* ---------- 8.1. ФИНАЛ 10-го УРОВНЯ (day === 25) ----------
+   Акцентная фраза «Сюрприз ждёт дома!» и разлёт DOM-частиц
+   с иконками завтрака. Оба слоя живут внутри оверлея .menu-game. */
+
+/* Оверлей: частицы не выходят за карточку и не создают скролл */
+.modal__card.modal__card--cert25 .menu-game {
+  overflow: hidden;
+}
+
+.modal__card.modal__card--cert25 .menu-game__confetti {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 0;
+  height: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.modal__card.modal__card--cert25 .menu-game__confetti .menu-game__confettus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: auto;
+  height: auto;
+  font-size: var(--csize, 20px);
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  animation: menuGameConfetti var(--cdur, 2.5s) cubic-bezier(.16, .72, .3, 1) var(--cdel, 0s) forwards;
+}
+
+@keyframes menuGameConfetti {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(.35) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--cdx, 0px) * .16),
+                         calc(-50% + var(--cdy, 0px) * .16)) scale(1.05) rotate(calc(var(--crot, 0deg) * .12));
+  }
+  70% {
+    opacity: .92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--cdx, 0px)),
+                         calc(-50% + var(--cdy, 0px) + 34px)) scale(.72) rotate(var(--crot, 0deg));
+  }
+}
+
+.modal__card.modal__card--cert25 .menu-game__final-phrase {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  z-index: 11;
+  margin: 0;
+  padding: 8px 18px;
+  white-space: nowrap;
+  font-family: 'Marck Script', 'Caveat', 'Segoe Script', cursive;
+  font-size: clamp(20px, 4.4vw, 28px);
+  line-height: 1.15;
+  color: #8A5A52;
+  text-align: center;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 251, 244, .94), rgba(255, 240, 228, .88));
+  border: 1px solid rgba(212, 175, 55, .75);
+  border-radius: 999px;
+  box-shadow:
+    0 14px 30px -16px rgba(160, 125, 30, .85),
+    inset 0 1px 0 rgba(255, 255, 255, .85);
+  transform: translate(-50%, -50%) scale(.5);
+  opacity: 0;
+  animation: menuGameFinalPhrase .62s cubic-bezier(.22, 1.4, .36, 1) both,
+             menuGameFinalGlow 1.5s ease-in-out .55s infinite;
+}
+
+@keyframes menuGameFinalPhrase {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(-4deg); }
+  60%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(1.5deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+}
+
+@keyframes menuGameFinalGlow {
+  0%, 100% {
+    box-shadow:
+      0 14px 30px -16px rgba(160, 125, 30, .85),
+      0 0 0 0 rgba(212, 175, 55, 0),
+      0 0 18px 2px rgba(212, 175, 55, .35),
+      inset 0 1px 0 rgba(255, 255, 255, .85);
+  }
+  50% {
+    box-shadow:
+      0 16px 32px -14px rgba(160, 125, 30, .95),
+      0 0 0 4px rgba(212, 175, 55, .22),
+      0 0 30px 6px rgba(212, 175, 55, .62),
+      inset 0 1px 0 rgba(255, 255, 255, .95);
+  }
+}
+
 /* ---------- 9. Уважение к «уменьшить движение» ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -3863,6 +3967,12 @@ a.gift-action__btn:active {
     animation-duration: .01ms;
   }
   .modal__card.modal__card--cert25 .menu-game__spark { display: none; }
+  .modal__card.modal__card--cert25 .menu-game__confetti { display: none; }
+  .modal__card.modal__card--cert25 .menu-game__final-phrase {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 @media (max-width: 560px) {
