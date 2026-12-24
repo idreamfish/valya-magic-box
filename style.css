@@ -2453,6 +2453,136 @@ a.gift-action__btn:active {
   .modal__card.modal__card--photo-link .modal__close { top: 8px; right: 8px; }
 }
 
+/* ============================================================
+   ДЕНЬ 25 — СЕРТИФИКАТ НА ЗАВТРАКИ (увеличенная читаемая карточка)
+   ------------------------------------------------------------
+   Карточка получает класс .modal__card--cert25 (только day === 25):
+   - заголовок «Сертификат на завтраки в постель» по центру;
+   - модалка шире и выше на десктопе (min(94vw, 620px) / 92dvh);
+   - крупнее текст, спокойный line-height, аккуратные отступы;
+   - вертикальная прокрутка внутри модалки отключена (overflow: hidden),
+     а на очень низких экранах включается auto, чтобы ничего не вылезало.
+   Кнопка «Забрать сертификат» скрыта в script.js.
+   ============================================================ */
+
+.modal__card.modal__card--cert25 {
+  width: min(94vw, 620px);
+  max-width: min(94vw, 620px);
+  max-height: 92dvh;
+  overflow: hidden;
+  padding: clamp(10px, 1.4vw, 16px);
+}
+
+.modal__card.modal__card--cert25 .modal__photo-wrap {
+  aspect-ratio: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  max-height: 34dvh;
+  background: transparent;
+  box-shadow: none;
+}
+
+.modal__card.modal__card--cert25 .modal__photo {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 34dvh;
+  object-fit: contain;
+  object-position: center;
+}
+
+.modal__card.modal__card--cert25 .modal__body {
+  padding: 6px 4px 0;
+}
+
+.modal__card.modal__card--cert25 .modal__title {
+  width: 100%;
+  margin-top: 4px;
+  text-align: center;
+  font-size: clamp(19px, 2.6vw, 25px);
+  line-height: 1.2;
+}
+
+.modal__card.modal__card--cert25 .cert {
+  margin-top: 8px;
+  padding: 3px;
+  border-radius: 18px;
+}
+
+.modal__card.modal__card--cert25 .cert__inner {
+  padding: clamp(12px, 1.8vw, 18px) clamp(14px, 2.4vw, 22px) clamp(12px, 1.8vw, 18px);
+  border-radius: 15px;
+}
+
+.modal__card.modal__card--cert25 .cert__eyebrow {
+  font-size: clamp(10px, 1.2vw, 11.5px);
+  letter-spacing: .2em;
+}
+
+.modal__card.modal__card--cert25 .cert__title {
+  margin-top: 6px;
+  font-size: clamp(17px, 2.3vw, 21px);
+  line-height: 1.22;
+}
+
+.modal__card.modal__card--cert25 .cert__ornament {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.modal__card.modal__card--cert25 .cert__text {
+  margin-top: 8px;
+  font-size: clamp(14px, 1.7vw, 16.5px);
+  line-height: 1.55;
+  letter-spacing: .005em;
+}
+
+.modal__card.modal__card--cert25 .cert__code { display: none; }
+
+.modal__card.modal__card--cert25 .cert__btn { display: none; }
+
+.modal__card.modal__card--cert25 .cert__note {
+  margin-top: 8px;
+  font-size: clamp(10.5px, 1.2vw, 12px);
+  line-height: 1.35;
+  text-align: center;
+}
+
+@media (max-width: 650px) {
+  .modal__card.modal__card--cert25 {
+    width: min(94vw, 520px);
+    max-width: min(94vw, 520px);
+    padding: clamp(9px, 2.4vw, 12px);
+  }
+
+  .modal__card.modal__card--cert25 .modal__photo,
+  .modal__card.modal__card--cert25 .modal__photo-wrap {
+    max-height: 30dvh;
+  }
+
+  .modal__card.modal__card--cert25 .cert__inner {
+    padding: 11px 12px 12px;
+  }
+
+  .modal__card.modal__card--cert25 .cert__text {
+    font-size: clamp(13.5px, 3.6vw, 15px);
+    line-height: 1.5;
+  }
+}
+
+@media (max-height: 620px) {
+  .modal__card.modal__card--cert25 {
+    max-height: 94dvh;
+    overflow-y: auto;
+  }
+
+  .modal__card.modal__card--cert25 .modal__photo,
+  .modal__card.modal__card--cert25 .modal__photo-wrap {
+    max-height: 24dvh;
+  }
+}
+
 /* ---------- 2. Окно игры ---------- */
 
 .spoon-game {
@@ -2893,9 +3023,933 @@ a.gift-action__btn:active {
   .spoon-game__rules { transition: none; }
 }
 
+/* ============================================================
+   ДЕНЬ 25 — МИНИ-ИГРА «МЕНЮ ЗАВТРАКА»
+   ------------------------------------------------------------
+   Всё строго под классом .modal__card--cert25 (только day === 25)
+   и префиксом .menu-game__*, чтобы не задеть остальные дни.
+   Оверлей живёт внутри .modal__card поверх содержимого
+   сертификата; position: absolute + inset: 0 — без скролла.
+   ============================================================ */
+
+/* ---------- 0. Экран правил перед стартом ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__rules {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(6px, 1.4vw, 14px);
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 252, 248, .985), rgba(253, 242, 236, .985));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-card {
+  width: 100%;
+  max-width: 360px;
+  padding: clamp(10px, 2vw, 18px) clamp(12px, 2.4vw, 20px);
+  border-radius: 18px;
+  border: 1px solid rgba(212, 175, 55, .6);
+  background: linear-gradient(180deg, #FFF9EA, #F6ECDA 70%, #F3E7D5);
+  box-shadow:
+    0 24px 44px -20px rgba(74, 53, 49, .7),
+    inset 0 1px 0 #fff;
+  text-align: left;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-title {
+  margin: 0 0 8px;
+  text-align: center;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(18px, 2.6vw, 24px);
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: clamp(11px, 1.35vw, 12.5px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgba(74, 53, 49, .86);
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-list b {
+  color: #A8842A;
+  font-weight: 800;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-icon {
+  flex: 0 0 auto;
+  width: 1.3em;
+  text-align: center;
+  font-size: 1.05em;
+  line-height: 1.3;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-best {
+  margin: 0 0 8px;
+  text-align: center;
+  font-size: clamp(10px, 1.2vw, 11.5px);
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #A8842A;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-best[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__rules-start {
+  display: block;
+  width: 100%;
+  padding: 10px 22px;
+  border: 1px solid rgba(200, 155, 43, .65);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(11px, 1.3vw, 12.5px);
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  box-shadow: 0 12px 20px -10px rgba(160, 125, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-start:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-start:active {
+  transform: translateY(0) scale(.97);
+}
+
+.modal__card.modal__card--cert25 .menu-game__rules-start:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+/* Пока показаны правила — тело игры скрыто, скролла нет */
+.modal__card.modal__card--cert25 .menu-game.is-rules .menu-game__body {
+  visibility: hidden;
+}
+
+/* ---------- 1. Кнопка «Меню» внизу карточки ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__open {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 10px 18px;
+  border: 1px solid rgba(200, 155, 43, .55);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(12px, 1.3vw, 13px);
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E7C86A, #C89B2B);
+  box-shadow:
+    0 10px 18px -10px rgba(160, 125, 30, .85),
+    inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__open[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__open:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.modal__card.modal__card--cert25 .menu-game__open:active {
+  transform: translateY(0) scale(.98);
+}
+
+.modal__card.modal__card--cert25 .menu-game__open:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .7);
+  outline-offset: 3px;
+}
+
+/* ---------- 2. Оверлей поверх содержимого модалки ---------- */
+
+.modal__card.modal__card--cert25 .menu-game {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: clamp(8px, 1.4vw, 14px);
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 252, 248, .985), rgba(253, 242, 236, .985) 60%, rgba(251, 237, 232, .985));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .28s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game--open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal__card.modal__card--cert25 .menu-game__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.modal__card.modal__card--cert25 .menu-game__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.modal__card.modal__card--cert25 .menu-game__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-right: 92px; /* место под кнопки звука (🔊) и закрытия (×) в шапке */
+}
+
+.modal__card.modal__card--cert25 .menu-game__eyebrow {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: clamp(9px, 1.1vw, 10.5px);
+  font-weight: 800;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #A8842A;
+  overflow-wrap: anywhere;
+}
+
+.modal__card.modal__card--cert25 .menu-game__title {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(16px, 2.2vw, 20px);
+  line-height: 1.1;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.modal__card.modal__card--cert25 .menu-game__level {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: clamp(9.5px, 1.1vw, 11px);
+  font-weight: 800;
+  color: #A8842A;
+  background: rgba(212, 175, 55, .14);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modal__card.modal__card--cert25 .menu-game__mute {
+  position: absolute;
+  top: clamp(8px, 1.2vw, 12px);
+  right: calc(clamp(8px, 1.2vw, 12px) + 36px);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text);
+  background: rgba(255, 248, 240, .95);
+  box-shadow: 0 5px 12px -6px rgba(74, 53, 49, .5), inset 0 0 0 1px rgba(212, 175, 55, .5);
+  transition: transform .2s ease, background .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__mute:hover {
+  transform: scale(1.06);
+  background: #fff;
+}
+
+.modal__card.modal__card--cert25 .menu-game__mute[aria-pressed="true"] {
+  background: rgba(243, 231, 213, .95);
+}
+
+.modal__card.modal__card--cert25 .menu-game__close {
+  position: absolute;
+  top: clamp(8px, 1.2vw, 12px);
+  right: clamp(8px, 1.2vw, 12px);
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--text);
+  background: rgba(255, 248, 240, .95);
+  box-shadow: 0 5px 12px -6px rgba(74, 53, 49, .5), inset 0 0 0 1px rgba(212, 175, 55, .5);
+  transition: transform .2s ease, background .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__close:hover {
+  transform: rotate(90deg) scale(1.06);
+  background: #fff;
+}
+
+.modal__card.modal__card--cert25 .menu-game__hint {
+  margin: 0;
+  font-size: clamp(10.5px, 1.25vw, 12px);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgba(74, 53, 49, .68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Правила показываются только на экране старта: в фазах показа и сборки место свободно */
+.modal__card.modal__card--cert25 .menu-game:not(.is-rules) .menu-game__hint:empty { display: none; }
+
+/* ---------- 3. Прогресс-бар на 2.0 секунды ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__progress {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, .18);
+  overflow: hidden;
+}
+
+.modal__card.modal__card--cert25 .menu-game__progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #E7C86A, #C89B2B, #D4AF37);
+}
+
+@keyframes menuGameProgress {
+  from { width: 100%; }
+  to   { width: 0%; }
+}
+
+/* ---------- 4. Слоты меню (пронумерованные строки, 4–8 слов) ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  grid-template-columns: 1fr;
+}
+
+/* 6+ слов: строго один столбец, но чуть плотнее по вертикали */
+.modal__card.modal__card--cert25 .menu-game__slots.is-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  grid-template-columns: 1fr;
+}
+
+/* 8 слов: один столбец и минимальные отступы, чтобы не появился скролл */
+.modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slots,
+.modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slots.is-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  grid-template-columns: 1fr;
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot {
+  width: 100%;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense .menu-game__slot {
+  min-height: 28px;
+  padding: 2px 8px 2px 5px;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slot {
+  min-height: 25px;
+  padding: 1px 7px 1px 4px;
+  gap: 6px;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense .menu-game__slot-num {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense .menu-game__slot-word {
+  font-size: clamp(11.5px, 1.4vw, 13.5px);
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense .menu-game__bank {
+  gap: 4px;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense .menu-game__chip {
+  padding: 5px 10px;
+  font-size: clamp(10.5px, 1.25vw, 12px);
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__chip {
+  padding: 4px 9px;
+  font-size: clamp(10px, 1.2vw, 11.5px);
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 10px;
+  border: 1px dashed rgba(212, 175, 55, .55);
+  background: rgba(255, 253, 247, .9);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+/* Появление карточек перед началом обратного отсчёта */
+.modal__card.modal__card--cert25 .menu-game__slot.is-appearing {
+  animation: menuGameSlotDrop .42s ease both;
+}
+
+@keyframes menuGameSlotDrop {
+  0% { opacity: 0; transform: translateY(10px) scale(.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Кнопка «Подсмотреть» и ряд действий */
+.modal__card.modal__card--cert25 .menu-game__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.modal__card.modal__card--cert25 .menu-game__peek {
+  padding: 7px 18px;
+  border: 1px solid rgba(212, 175, 55, .65);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(10.5px, 1.25vw, 12px);
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: linear-gradient(180deg, #FFFDF7, #FBEFE4);
+  box-shadow: 0 8px 14px -10px rgba(74, 53, 49, .6), inset 0 1px 0 rgba(255, 255, 255, .8);
+  transition: transform .2s ease, filter .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__peek[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__peek:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.modal__card.modal__card--cert25 .menu-game__peek:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.modal__card.modal__card--cert25 .menu-game__peek:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+/* Рекорд на победном экране */
+.modal__card.modal__card--cert25 .menu-game__final-best {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(10px, 2vw, 18px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: clamp(10px, 1.2vw, 11.5px);
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #A8842A;
+  background: rgba(255, 250, 240, .92);
+  box-shadow: 0 6px 12px -8px rgba(74, 53, 49, .6);
+  z-index: 10;
+}
+
+.modal__card.modal__card--cert25 .menu-game__final-best[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__slot-num {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #A8842A;
+  background: rgba(212, 175, 55, .16);
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot-word {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: inherit;
+  font-size: clamp(12.5px, 1.6vw, 15px);
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: left;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-filled {
+  border-style: solid;
+  border-color: rgba(212, 175, 55, .8);
+  background: linear-gradient(180deg, #FFFDF7, #FFF3E4);
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-filled .menu-game__slot-word {
+  animation: menuGameSlotIn .22s ease both;
+}
+
+@keyframes menuGameSlotIn {
+  from { opacity: 0; transform: translateY(4px) scale(.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Пустые слоты после исчезновения слов: мягкий «вдох»-placeholder */
+.modal__card.modal__card--cert25 .menu-game.is-collect .menu-game__slot:not(.is-filled) .menu-game__slot-word::before {
+  content: '';
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-right {
+  border-color: #7FB58A;
+  border-style: solid;
+  background: linear-gradient(180deg, #F2FBF3, #E4F5E8);
+  box-shadow: 0 0 0 1px rgba(127, 181, 138, .45), 0 6px 14px -10px rgba(90, 140, 100, .8);
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-right .menu-game__slot-num {
+  color: #3F7A4E;
+  background: rgba(127, 181, 138, .28);
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-wrong {
+  border-color: #E5989B;
+  border-style: solid;
+  background: linear-gradient(180deg, #FFF5F5, #FDE7E8);
+  box-shadow: 0 0 0 1px rgba(229, 152, 155, .45), 0 6px 14px -10px rgba(190, 100, 105, .8);
+  animation: menuGameShake .38s ease both;
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-wrong .menu-game__slot-num {
+  color: #B5565B;
+  background: rgba(229, 152, 155, .28);
+}
+
+@keyframes menuGameShake {
+  0%   { transform: translateX(0); }
+  20%  { transform: translateX(-5px); }
+  40%  { transform: translateX(4px); }
+  60%  { transform: translateX(-3px); }
+  80%  { transform: translateX(2px); }
+  100% { transform: translateX(0); }
+}
+
+/* ---------- 5. Банк чипов ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__bank {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.modal__card.modal__card--cert25 .menu-game__bank[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__chip {
+  flex: 0 1 auto;
+  padding: 7px 12px;
+  border: 1px solid rgba(212, 175, 55, .6);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(11px, 1.4vw, 13px);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text);
+  background: linear-gradient(180deg, #FFFDF7, #FBEFE4);
+  box-shadow: 0 6px 14px -10px rgba(74, 53, 49, .6), inset 0 1px 0 rgba(255, 255, 255, .8);
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__chip[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__chip:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(180deg, #FFFDF7, #FFF2DC);
+  box-shadow: 0 10px 18px -10px rgba(160, 125, 30, .75), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+@media (max-width: 520px) {
+  .modal__card.modal__card--cert25 .menu-game__bank {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+  }
+  .modal__card.modal__card--cert25 .menu-game__chip {
+    width: 100%;
+    padding: 5px 8px;
+    font-size: clamp(10px, 2.8vw, 11.5px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.modal__card.modal__card--cert25 .menu-game__chip:active {
+  transform: translateY(0) scale(.97);
+}
+
+.modal__card.modal__card--cert25 .menu-game__chip:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .7);
+  outline-offset: 2px;
+}
+
+/* ---------- 6. Сообщение результата и кнопка «Сыграть ещё» ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__message {
+  margin: 2px 0 0;
+  min-height: 0;
+  text-align: center;
+  font-size: clamp(11.5px, 1.5vw, 14px);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #A8842A;
+}
+
+.modal__card.modal__card--cert25 .menu-game__message:empty { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__again {
+  align-self: center;
+  margin-top: 2px;
+  padding: 8px 22px;
+  border: 1px solid rgba(200, 155, 43, .65);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(11px, 1.3vw, 12.5px);
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #FFF9EA;
+  background: linear-gradient(180deg, #E3BE52, #C89B2B);
+  box-shadow: 0 10px 18px -10px rgba(160, 125, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__again[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__again:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.modal__card.modal__card--cert25 .menu-game__again:active {
+  transform: translateY(0) scale(.97);
+}
+
+.modal__card.modal__card--cert25 .menu-game__again:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+/* Админ-кнопка «Пройти уровень»: только при ?admin_key=7492, рядом с контролами */
+.modal__card.modal__card--cert25 .menu-game__skip {
+  align-self: center;
+  margin-top: 2px;
+  padding: 7px 18px;
+  border: 1px dashed rgba(74, 53, 49, .55);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(10.5px, 1.25vw, 12px);
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: linear-gradient(180deg, #FFFDF7, #F3E7D5);
+  box-shadow: 0 8px 14px -10px rgba(74, 53, 49, .6), inset 0 1px 0 rgba(255, 255, 255, .8);
+  transition: transform .2s ease, filter .2s ease;
+}
+
+.modal__card.modal__card--cert25 .menu-game__skip[hidden] { display: none; }
+
+.modal__card.modal__card--cert25 .menu-game__skip:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.modal__card.modal__card--cert25 .menu-game__skip:active {
+  transform: translateY(0) scale(.97);
+}
+
+.modal__card.modal__card--cert25 .menu-game__skip:focus-visible {
+  outline: 2px solid rgba(74, 53, 49, .75);
+  outline-offset: 3px;
+}
+
+/* ---------- 7. Исчезновение слов (dissolve + blur + уход вверх) ---------- */
+
+.modal__card.modal__card--cert25 .menu-game.is-collect .menu-game__slot.is-hiding .menu-game__slot-word,
+.modal__card.modal__card--cert25 .menu-game__slot.is-hiding .menu-game__slot-word {
+  animation: menuGameDissolve .45s cubic-bezier(.4, 0, .7, 1) both;
+}
+
+.modal__card.modal__card--cert25 .menu-game__slot.is-hiding .menu-game__slot-num {
+  animation: menuGameDissolve .45s cubic-bezier(.4, 0, .7, 1) both;
+}
+
+@keyframes menuGameDissolve {
+  0% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  55% {
+    opacity: .55;
+    filter: blur(2.5px);
+    transform: translateY(-8px) scale(1.04) rotate(-1.2deg);
+  }
+  100% {
+    opacity: 0;
+    filter: blur(9px);
+    transform: translateY(-22px) scale(.9) rotate(2deg);
+  }
+}
+
+/* ---------- 8. Конфетти/искры при 4/4 ---------- */
+
+.modal__card.modal__card--cert25 .menu-game__spark {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.modal__card.modal__card--cert25 .menu-game__spark::before,
+.modal__card.modal__card--cert25 .menu-game__spark::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #E7C86A;
+  box-shadow:
+    0 0 0 0 rgba(255, 236, 170, .9),
+    26px -22px 0 1px #E5989B,
+    -28px -16px 0 1px #D4AF37,
+    34px 14px 0 0 #A8C3B0,
+    -32px 20px 0 0 #F8D7DA,
+    8px -34px 0 1px #E7C86A,
+    -10px 32px 0 1px #E5989B,
+    46px -6px 0 0 #F3DFA0,
+    -46px 4px 0 0 #D4AF37;
+  opacity: 0;
+  animation: menuGameSpark 1.05s ease-out forwards;
+}
+
+.modal__card.modal__card--cert25 .menu-game__spark::after {
+  width: 7px;
+  height: 7px;
+  filter: hue-rotate(18deg);
+  animation-delay: .08s;
+  animation-duration: 1.15s;
+}
+
+@keyframes menuGameSpark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(.6);
+  }
+  18% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(0, 26px) scale(1.35);
+  }
+}
+
+/* ---------- 9. Уважение к «уменьшить движение» ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .modal__card.modal__card--cert25 .menu-game { transition: none; }
+  .modal__card.modal__card--cert25 .menu-game__rules { transition: none; }
+  .modal__card.modal__card--cert25 .menu-game__slot.is-wrong { animation: none; }
+  .modal__card.modal__card--cert25 .menu-game__slot.is-appearing { animation-duration: .01ms; }
+  .modal__card.modal__card--cert25 .menu-game__slot.is-hiding .menu-game__slot-word,
+  .modal__card.modal__card--cert25 .menu-game__slot.is-hiding .menu-game__slot-num {
+    animation-duration: .01ms;
+  }
+  .modal__card.modal__card--cert25 .menu-game__spark { display: none; }
+}
+
 @media (max-width: 560px) {
   .spoon-game__card { width: min(96vw, 460px); }
   .spoon-game__stage { aspect-ratio: 3 / 4; }
 }
+
+/* ---------- 10. Компактный режим низких/узких экранов ---------- */
+
+@media (max-height: 620px) {
+  .modal__card.modal__card--cert25 .menu-game__hint { display: none; }
+  .modal__card.modal__card--cert25 .menu-game__slot { min-height: 24px; padding: 1px 7px 1px 4px; }
+  .modal__card.modal__card--cert25 .menu-game__chip { padding: 5px 9px; }
+  .modal__card.modal__card--cert25 .menu-game__rules-list { font-size: 10.5px; gap: 3px; }
+}
+
+@media (max-width: 520px) {
+  .modal__card.modal__card--cert25 .menu-game__slots.is-wide {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+  .modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slots.is-wide {
+    gap: 3px;
+  }
+  .modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slot-word {
+    font-size: clamp(10.5px, 3.2vw, 12px);
+  }
+}
+
+@media (max-width: 650px) {
+  .modal__card.modal__card--cert25 .menu-game__slot-word {
+    font-size: clamp(12px, 3.4vw, 14px);
+  }
+  .modal__card.modal__card--cert25 .menu-game__chip {
+    padding: 6px 10px;
+    font-size: clamp(10.5px, 3vw, 12px);
+  }
+}
+
+/* --- 11. Адаптив: слоты строго в один столбец, чипы — без скролла --- */
+
+.modal__card.modal__card--cert25 .menu-game__slots {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  grid-template-columns: 1fr;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-dense-8 .menu-game__slots {
+  gap: 3px;
+}
+
+@media (max-width: 380px) {
+  .modal__card.modal__card--cert25 .menu-game__slots.is-wide {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .modal__card.modal__card--cert25 .menu-game__slot {
+    min-height: 24px;
+    padding: 1px 6px 1px 4px;
+    gap: 5px;
+  }
+  .modal__card.modal__card--cert25 .menu-game__bank {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .modal__card.modal__card--cert25 .menu-game__chip {
+    width: 100%;
+    padding: 5px 6px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+
+
+
+
+
+
 
 

@@ -1942,6 +1942,8 @@
 
     const url = DAY_PHOTO_HOTSPOT[Number(day)];
     card.classList.toggle('modal__card--photo-link', !!url);
+    // День 25: компактная модалка-сертификат без вертикальной прокрутки.
+    card.classList.toggle('modal__card--cert25', Number(day) === 25);
 
     // Хотспот-ссылка над кнопкой «СМОТРЕТЬ ВИДЕО» — единственный кликабельный
     // элемент письма: <a target="_blank">, а не кнопка, чтобы работала честная ссылка.
@@ -1966,6 +1968,703 @@
     els.spoonHotspot = spoonHotspot || els.spoonHotspot;
   }
 
+  /* ---------- Мини-игра «Меню завтрака» (day === 25) ---------- */
+
+  const MENU_GAME_DAY = 25;
+  const MENU_GAME_WORDS = [
+    'Круассан', 'Капучино', 'Сырники', 'Авокадо-тост', 'Глазунья',
+    'Матча', 'Ягоды', 'Какао', 'Скрэмбл', 'Брускетта',
+    'Блины', 'Вафли', 'Овсянка', 'Банан', 'Мёд',
+    'Флет-уайт', 'Раф', 'Чиабатта', 'Багет', 'Малина',
+    'Омлет', 'Тост', 'Смузи', 'Оладьи', 'Рикотта',
+    'Латте', 'Эспрессо', 'Шоколад', 'Черника', 'Кекс',
+    'Гранола', 'Йогурт', 'Инжир', 'Персик', 'Лимонный тарт'
+  ];
+  const MENU_GAME_HIDE_MS = 470;    // столько же длится CSS-анимация исчезновения (0.45s)
+  const MENU_GAME_SHOW_MS = 420;    // анимация появления карточек (menuGameSlotDrop)
+  const MENU_GAME_PEEK_MS = 1200;   // сколько держится «Подсмотреть»
+  const MENU_GAME_LEVELS = 10;      // десять уровней подряд, потом победный экран
+
+  /* ---------- Память «Меню завтрака»: рекорд уровня и mute ---------- */
+
+  const MENU_GAME_BEST_KEY = STORAGE_KEY + '-menu-best';
+  const MENU_GAME_MUTE_KEY = STORAGE_KEY + '-menu-mute';
+
+  function loadMenuBest() {
+    try {
+      const n = Number(localStorage.getItem(MENU_GAME_BEST_KEY));
+      return Number.isFinite(n) && n > 0 ? Math.min(MENU_GAME_LEVELS, Math.floor(n)) : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  function saveMenuBest(value) {
+    try {
+      localStorage.setItem(MENU_GAME_BEST_KEY, String(Math.max(0, Math.floor(value))));
+    } catch (err) {
+      /* приватный режим — просто игнорируем */
+    }
+  }
+
+  function loadMenuMute() {
+    try {
+      return localStorage.getItem(MENU_GAME_MUTE_KEY) === '1';
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function saveMenuMute(value) {
+    try {
+      localStorage.setItem(MENU_GAME_MUTE_KEY, value ? '1' : '0');
+    } catch (err) {
+      /* приватный режим — просто игнорируем */
+    }
+  }
+
+  /** Короткий Web Audio отклик мини-игры: pick | error | win (без внешних mp3). */
+  let menuAudioCtx = null;
+  function menuPlayTone(kind) {
+    if (menuGame.muted) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!menuAudioCtx) menuAudioCtx = new AC();
+      if (menuAudioCtx.state === 'suspended') menuAudioCtx.resume();
+      const now = menuAudioCtx.currentTime;
+      const notes = kind === 'pick' ? [[660, 0, 0.07]]
+        : kind === 'error' ? [[330, 0, 0.09], [247, 0.1, 0.13]]
+        : [[523, 0, 0.09], [659, 0.09, 0.1], [784, 0.19, 0.16]];
+      notes.forEach(([freq, delay, dur]) => {
+        const osc = menuAudioCtx.createOscillator();
+        const gain = menuAudioCtx.createGain();
+        osc.type = kind === 'error' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + delay);
+        gain.gain.setValueAtTime(0.0001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + delay + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+        osc.connect(gain);
+        gain.connect(menuAudioCtx.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + dur + 0.03);
+      });
+    } catch (err) {
+      /* аудио недоступно — молча играем дальше */
+    }
+  }
+
+  /** Количество слов на уровне (растёт каждые две ступени): 4,4,5,5,6,6,7,7,8,8. */
+  function menuWordCount(level) {
+    return 4 + Math.floor((level - 1) / 2);
+  }
+
+  /** Время показа слов на уровне в мс: 2000,2000,2500,2500,...,4000. */
+  function menuPreviewMs(level) {
+    return 2000 + Math.floor((level - 1) / 2) * 500;
+  }
+
+  const menuGame = {
+    isOpen: false,
+    timers: new Set(),
+    level: 1,
+    phase: 'idle',      // idle | rules | show | hide | collect | result
+    target: [],         // целевые слова этого уровня (в порядке слотов)
+    bank: [],           // чипы: { word, used }
+    slots: [],          // слоты: { word, locked, el }
+    best: 0,            // лучший достигнутый уровень забега
+    muted: false,       // звук выключен
+    peekLeft: 1,        // остаток «Подсмотреть» за забег
+    peekUntil: 0,       // до какого времени виден подсмотренный набор
+    revealed: [],       // порядок слов, который реально показывали
+    root: null,
+    menuBtn: null,
+    overlayEl: null,
+    rulesEl: null,
+    rulesBestEl: null,
+    bodyEl: null,
+    slotsEl: null,
+    bankEl: null,
+    progressEl: null,
+    titleEl: null,
+    hintEl: null,
+    messageEl: null,
+    againEl: null,
+    skipBtn: null,
+    peekBtn: null,
+    muteBtn: null,
+    levelEl: null
+  };
+
+  /** Регистрирует таймер мини-игры, чтобы гарантированно погасить его при закрытии. */
+  function menuSetTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      menuGame.timers.delete(id);
+      fn();
+    }, ms);
+    menuGame.timers.add(id);
+    return id;
+  }
+
+  function menuClearTimers() {
+    menuGame.timers.forEach((id) => {
+      clearTimeout(id);
+      clearInterval(id);
+    });
+    menuGame.timers.clear();
+  }
+
+  /** Перемешивает копию массива (Fisher–Yates). */
+  function menuShuffle(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  /** Кнопка «Меню» внизу карточки дня 25 (создаётся один раз). */
+  function ensureMenuGameButton() {
+    if (!els.modalGift) return;
+    if (!menuGame.menuBtn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'menu-game__open';
+      btn.textContent = 'Меню';
+      btn.setAttribute('aria-label', 'Открыть мини-игру «Меню завтрака»');
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openMenuGame();
+      });
+      menuGame.menuBtn = btn;
+    }
+    // renderGift() очищает .modal__gift — возвращаем кнопку на место, если убралась
+    if (menuGame.menuBtn.parentNode !== els.modalGift) {
+      els.modalGift.appendChild(menuGame.menuBtn);
+    }
+  }
+
+  /** Показывает кнопку «Меню» только для 25-го дня; при уходе с дня — закрывает игру. */
+  function setMenuGameDay(day) {
+    ensureMenuGameButton();
+    const isMenuDay = Number(day) === MENU_GAME_DAY;
+    if (menuGame.menuBtn) menuGame.menuBtn.hidden = !isMenuDay;
+    if (!isMenuDay) closeMenuGame();
+  }
+
+  /** Создаёт DOM оверлея игры (один раз) — поверх содержимого модалки. */
+  function ensureMenuGameDOM() {
+    if (menuGame.root) return menuGame.root;
+    const root = document.createElement('div');
+    root.className = 'menu-game';
+    root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Мини-игра «Меню завтрака»');
+    root.innerHTML =
+      '<div class="menu-game__panel">' +
+        '<div class="menu-game__head">' +
+          '<h3 class="menu-game__title">Меню завтрака</h3>' +
+          '<span class="menu-game__level">Уровень 1 / ' + MENU_GAME_LEVELS + '</span>' +
+          '<button type="button" class="menu-game__mute" aria-label="Выключить звук" aria-pressed="false">🔊</button>' +
+          '<button type="button" class="menu-game__close" aria-label="Закрыть игру">×</button>' +
+        '</div>' +
+        '<div class="menu-game__body">' +
+          '<p class="menu-game__hint"></p>' +
+          '<div class="menu-game__progress"><i class="menu-game__progress-fill"></i></div>' +
+          '<ol class="menu-game__slots"></ol>' +
+          '<div class="menu-game__bank"></div>' +
+          '<p class="menu-game__message" aria-live="polite"></p>' +
+          '<div class="menu-game__actions">' +
+            '<button type="button" class="menu-game__peek">👀 Подсмотреть</button>' +
+            '<button type="button" class="menu-game__again" hidden>Сыграть ещё</button>' +
+            (isAdminPanelEnabled()
+              ? '<button type="button" class="menu-game__skip" hidden>Пройти уровень</button>'
+              : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="menu-game__rules">' +
+          '<div class="menu-game__rules-card">' +
+            '<p class="menu-game__rules-title">Правила</p>' +
+            '<ul class="menu-game__rules-list">' +
+              '<li><span class="menu-game__rules-icon">🧠</span><span>Запомни слова из меню <b>в строгом порядке</b> — они показываются <b>несколько секунд</b></span></li>' +
+              '<li><span class="menu-game__rules-icon">🍽️</span><span>Слова исчезнут — собери их <b>по памяти</b> в слоты <b>в том же порядке</b>, в котором они были показаны. В банке есть <b>лишние</b> отвлекалки</span></li>' +
+              '<li><span class="menu-game__rules-icon">🎯</span><span>Нужен <b>точный порядок</b>: ставь слово в тот же слот, в котором оно было показано</span></li>' +
+              '<li><span class="menu-game__rules-icon">👀</span><span>Один раз за забег можно <b>подсмотреть</b> набор ещё раз</span></li>' +
+              '<li><span class="menu-game__rules-icon">🏆</span><span>Пройди <b>все 10 уровней</b> подряд — и получишь <b>награду</b>. С каждым уровнем слов больше, а времени на показ — чуть больше</span></li>' +
+            '</ul>' +
+            '<p class="menu-game__rules-best"></p>' +
+            '<button type="button" class="menu-game__rules-start">Начать игру</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    if (els.modalCard) els.modalCard.appendChild(root);
+
+    menuGame.root = root;
+    menuGame.overlayEl = root;
+    menuGame.rulesEl = root.querySelector('.menu-game__rules');
+    menuGame.bodyEl = root.querySelector('.menu-game__body');
+    menuGame.slotsEl = root.querySelector('.menu-game__slots');
+    menuGame.bankEl = root.querySelector('.menu-game__bank');
+    menuGame.progressEl = root.querySelector('.menu-game__progress-fill');
+    menuGame.titleEl = root.querySelector('.menu-game__title');
+    menuGame.hintEl = root.querySelector('.menu-game__hint');
+    menuGame.levelEl = root.querySelector('.menu-game__level');
+    menuGame.messageEl = root.querySelector('.menu-game__message');
+    menuGame.againEl = root.querySelector('.menu-game__again');
+    menuGame.skipBtn = root.querySelector('.menu-game__skip');
+    menuGame.peekBtn = root.querySelector('.menu-game__peek');
+    menuGame.muteBtn = root.querySelector('.menu-game__mute');
+    menuGame.rulesBestEl = root.querySelector('.menu-game__rules-best');
+
+    menuGame.best = loadMenuBest();
+    menuGame.muted = loadMenuMute();
+    menuSyncMuteUi();
+
+    root.addEventListener('click', (e) => {
+      const closer = e.target.closest('.menu-game__close');
+      if (closer) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenuGame();
+        return;
+      }
+      const mute = e.target.closest('.menu-game__mute');
+      if (mute) {
+        e.preventDefault();
+        e.stopPropagation();
+        menuGame.muted = !menuGame.muted;
+        saveMenuMute(menuGame.muted);
+        menuSyncMuteUi();
+        return;
+      }
+      const peek = e.target.closest('.menu-game__peek');
+      if (peek) {
+        e.preventDefault();
+        e.stopPropagation();
+        menuPeek();
+        return;
+      }
+      const starter = e.target.closest('.menu-game__rules-start');
+      if (starter) {
+        e.preventDefault();
+        e.stopPropagation();
+        menuGame.peekLeft = 1;
+        menuStartLevel(1);
+        return;
+      }
+      const again = e.target.closest('.menu-game__again');
+      if (again) {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = Number(again.dataset.next) || 1;
+        if (next === 1) menuGame.peekLeft = 1;
+        menuStartLevel(next);
+        return;
+      }
+      const chip = e.target.closest('.menu-game__chip');
+      if (chip) {
+        e.preventDefault();
+        e.stopPropagation();
+        menuPickChip(chip);
+      }
+      const skipper = e.target.closest('.menu-game__skip');
+      if (skipper) {
+        e.preventDefault();
+        e.stopPropagation();
+        menuSkipLevel();
+      }
+    });
+
+    // Слоты: возврат слова обратно в банк
+    menuGame.slotsEl.addEventListener('click', (e) => {
+      const slot = e.target.closest('.menu-game__slot');
+      if (!slot) return;
+      e.preventDefault();
+      e.stopPropagation();
+      menuReturnSlot(Number(slot.dataset.slot));
+    });
+
+    return root;
+  }
+
+  /** Рисует 4 пронумерованных слота (пустых или со словами). */
+  function menuRenderSlots() {
+    if (!menuGame.slotsEl) return;
+    menuGame.slotsEl.innerHTML = '';
+    menuGame.slots.forEach((slot, index) => {
+      const li = document.createElement('li');
+      li.className = 'menu-game__slot';
+      li.dataset.slot = String(index);
+
+      const num = document.createElement('span');
+      num.className = 'menu-game__slot-num';
+      num.textContent = String(index + 1);
+      li.appendChild(num);
+
+      if (slot.word || (menuGame.peekUntil > Date.now() && !slot.locked)) {
+        const tag = document.createElement('button');
+        tag.type = 'button';
+        tag.className = 'menu-game__slot-word menu-game__slot-btn';
+        tag.textContent = slot.word || menuGame.revealed[index] || '';
+        li.appendChild(tag);
+        li.classList.add('is-filled');
+      } else {
+        const word = document.createElement('span');
+        word.className = 'menu-game__slot-word';
+        word.textContent = '';
+        li.appendChild(word);
+      }
+
+      li.classList.toggle('is-locked', !!slot.locked);
+      menuGame.slotsEl.appendChild(li);
+      slot.el = li;
+    });
+  }
+
+  /** Рисует банк из 8 перемешанных чипов. */
+  function menuRenderBank() {
+    if (!menuGame.bankEl) return;
+    menuGame.bankEl.innerHTML = '';
+    menuGame.bank.forEach((chip, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'menu-game__chip';
+      btn.dataset.chip = String(index);
+      btn.textContent = chip.word;
+      btn.hidden = !!chip.used;
+      btn.disabled = !!chip.used;
+      menuGame.bankEl.appendChild(btn);
+    });
+  }
+
+  /** Подписи «Уровень X / 10» и классы плотности для 4–8 слов. */
+  function menuSyncLevelUi() {
+    const wordCount = menuWordCount(menuGame.level);
+    if (menuGame.levelEl) {
+      menuGame.levelEl.textContent = 'Уровень ' + menuGame.level + ' / ' + MENU_GAME_LEVELS;
+    }
+    if (menuGame.root) {
+      menuGame.root.classList.toggle('is-dense', wordCount >= 6);
+      menuGame.root.classList.toggle('is-dense-8', wordCount >= 8);
+    }
+    if (menuGame.slotsEl) {
+      menuGame.slotsEl.classList.toggle('is-wide', wordCount >= 6);
+    }
+  }
+
+  /** Кнопка mute: значок и aria-pressed. */
+  function menuSyncMuteUi() {
+    const btn = menuGame.muteBtn;
+    if (!btn) return;
+    btn.textContent = menuGame.muted ? '🔇' : '🔊';
+    btn.setAttribute('aria-pressed', menuGame.muted ? 'true' : 'false');
+    btn.setAttribute('aria-label', menuGame.muted ? 'Включить звук' : 'Выключить звук');
+  }
+
+  /** Рекорд на экране правил и на победном экране. */
+  function menuSyncBestUi() {
+    const bestText = menuGame.best > 0
+      ? 'Лучший уровень: ' + menuGame.best + ' / ' + MENU_GAME_LEVELS
+      : '';
+    if (menuGame.rulesBestEl) {
+      menuGame.rulesBestEl.textContent = bestText;
+      menuGame.rulesBestEl.hidden = !bestText;
+    }
+    if (menuGame.root) {
+      let final = menuGame.root.querySelector('.menu-game__final-best');
+      const isWin = menuGame.root.classList.contains('is-win') &&
+        menuGame.root.classList.contains('is-result') &&
+        menuGame.level >= MENU_GAME_LEVELS;
+      if (isWin) {
+        if (!final) {
+          final = document.createElement('p');
+          final.className = 'menu-game__final-best';
+          menuGame.root.appendChild(final);
+        }
+        if (bestText) {
+          final.textContent = bestText;
+          final.hidden = false;
+        } else {
+          final.hidden = true;
+        }
+      } else if (final) {
+        final.hidden = true;
+      }
+    }
+  }
+
+  /** Запоминает достигнутый уровень в рекорд. */
+  function menuRememberBest(level) {
+    if (level > menuGame.best) {
+      menuGame.best = level;
+      saveMenuBest(level);
+    }
+  }
+
+  /* ---------- Админ-кнопка «Пройти уровень» (только ?admin_key=7492) ---------- */
+
+  /** Кнопка видна только в админ-режиме во время сбора (когда её есть куда показать). */
+  function menuSyncSkipUi() {
+    const btn = menuGame.skipBtn;
+    if (!btn) return;
+    if (!isAdminPanelEnabled()) {
+      btn.hidden = true;
+      btn.onclick = null;
+      return;
+    }
+    btn.hidden = menuGame.phase !== 'collect';
+  }
+
+  /** Админ-пропуск уровня: рекорд вверх, экран успеха / победный, таймеры гасим. */
+  function menuSkipLevel() {
+    if (!isAdminPanelEnabled()) return;
+    if (!menuGame.isOpen) return;
+    if (menuGame.phase !== 'collect' && menuGame.phase !== 'show' && menuGame.phase !== 'hide') return;
+
+    menuClearTimers();
+    menuGame.peekUntil = 0;
+    menuGame.phase = 'result';
+
+    const level = Math.max(1, Math.min(MENU_GAME_LEVELS, Number(menuGame.level) || 1));
+    menuGame.level = level;
+    menuGame.target = [];
+    menuGame.slots = [];
+    menuGame.bank = [];
+    menuGame.revealed = [];
+
+    if (menuGame.root) {
+      menuGame.root.classList.add('is-collect');
+      menuGame.root.classList.remove('is-win');
+    }
+    if (menuGame.progressEl) {
+      menuGame.progressEl.style.animation = 'none';
+      menuGame.progressEl.style.width = '0';
+    }
+    if (menuGame.bankEl) menuGame.bankEl.hidden = true;
+    if (menuGame.hintEl) menuGame.hintEl.textContent = '';
+
+    // Подсветка и спарк — как при честном прохождении уровня.
+    if (menuGame.slotsEl) {
+      menuGame.slotsEl.querySelectorAll('.menu-game__slot').forEach((li) => {
+        li.classList.remove('is-hiding', 'is-wrong');
+        li.classList.add('is-filled', 'is-right');
+        li.classList.remove('is-locked');
+      });
+    }
+    if (menuGame.root) {
+      const spark = document.createElement('span');
+      spark.className = 'menu-game__spark';
+      spark.setAttribute('aria-hidden', 'true');
+      menuGame.root.appendChild(spark);
+      menuSetTimeout(() => {
+        if (spark.parentNode) spark.parentNode.removeChild(spark);
+      }, 1300);
+    }
+
+    menuRememberBest(level);
+    menuShowResult(menuWordCount(level));
+    menuSyncPeekUi();
+    menuSyncSkipUi();
+  }
+
+  /** Кнопка «Подсмотреть»: доступна, пока не потрачена и идёт сбор. */
+  function menuSyncPeekUi() {
+    const btn = menuGame.peekBtn;
+    if (!btn) return;
+    const usable = menuGame.peekLeft > 0 && menuGame.phase === 'collect';
+    btn.hidden = !usable;
+    btn.disabled = !usable || menuGame.peekUntil > Date.now();
+    btn.textContent = menuGame.peekLeft > 0 ? '👀 Подсмотреть' : '👀 Подсмотрено';
+  }
+
+  /** Коротко показывает загаданный набор снова (спасательный круг). */
+  function menuPeek() {
+    if (menuGame.phase !== 'collect' || menuGame.peekLeft <= 0) return;
+    menuGame.peekLeft -= 1;
+    menuGame.peekUntil = Date.now() + MENU_GAME_PEEK_MS;
+    menuSyncPeekUi();
+    menuPlayTone('pick');
+    menuRenderSlots();
+    if (menuGame.hintEl) {
+      menuGame.hintEl.textContent = 'Подсказка — тот же порядок: ' + menuGame.target.join(', ');
+    }
+    menuSetTimeout(() => {
+      menuGame.peekUntil = 0;
+      if (menuGame.phase === 'collect') {
+        menuRenderSlots();
+        if (menuGame.hintEl) menuGame.hintEl.textContent = '';
+      }
+      menuSyncPeekUi();
+    }, MENU_GAME_PEEK_MS);
+  }
+
+  /** Экран правил: оверлей открыт, таймеры и показ слов ещё не запущены. */
+  function menuShowRules() {
+    menuClearTimers();
+    menuGame.level = 1;
+    menuGame.phase = 'rules';
+    menuGame.target = [];
+    menuGame.bank = [];
+    menuGame.slots = [];
+    menuGame.revealed = [];
+    menuGame.peekUntil = 0;
+    menuGame.best = Math.max(menuGame.best, loadMenuBest());
+
+    ensureMenuGameDOM();
+    if (menuGame.root) {
+      menuGame.root.hidden = false;
+      menuGame.root.classList.remove('is-result', 'is-win', 'is-collect', 'is-dense', 'is-dense-8');
+      menuGame.root.classList.add('is-rules');
+    }
+    menuSyncLevelUi();
+    if (menuGame.titleEl) menuGame.titleEl.textContent = 'Меню завтрака';
+    if (menuGame.hintEl) menuGame.hintEl.textContent = '';
+    if (menuGame.messageEl) menuGame.messageEl.textContent = '';
+    if (menuGame.againEl) menuGame.againEl.hidden = true;
+    if (menuGame.skipBtn) menuGame.skipBtn.hidden = true;
+    if (menuGame.peekBtn) menuGame.peekBtn.hidden = true;
+    if (menuGame.slotsEl) menuGame.slotsEl.innerHTML = '';
+    if (menuGame.bankEl) {
+      menuGame.bankEl.innerHTML = '';
+      menuGame.bankEl.hidden = true;
+    }
+    if (menuGame.progressEl) {
+      menuGame.progressEl.style.animation = 'none';
+      menuGame.progressEl.style.width = '0';
+    }
+    menuSyncBestUi();
+    if (menuGame.rulesEl) menuGame.rulesEl.classList.add('is-visible');
+    menuSyncSkipUi();
+
+    void menuGame.root.offsetWidth;
+    requestAnimationFrame(() => {
+      if (menuGame.root) menuGame.root.classList.add('menu-game--open');
+    });
+  }
+
+  /**
+   * Запускает уровень: wordCount целевых слов + wordCount уникальных отвлекалок.
+   * Порядок слов важен: slots[i] должен совпасть с target[i].
+   */
+  function menuStartLevel(level) {
+    menuClearTimers();
+    const safeLevel = Math.max(1, Math.min(MENU_GAME_LEVELS, Number(level) || 1));
+    const wordCount = menuWordCount(safeLevel);
+    const previewMs = menuPreviewMs(safeLevel);
+
+    menuGame.level = safeLevel;
+    menuGame.phase = 'show';
+    menuGame.peekUntil = 0;
+
+    // Анти-дубль: цели — shuffle пула без повторов; отвлекалки — только из остатка.
+    const pool = menuShuffle(MENU_GAME_WORDS);
+    menuGame.target = pool.slice(0, wordCount);
+    const targets = menuGame.target;
+    const extras = pool.filter((w) => targets.indexOf(w) < 0).slice(0, wordCount);
+    menuGame.revealed = menuShuffle(menuGame.target.concat(extras));
+
+    menuGame.bank = menuShuffle(menuGame.target.concat(extras)).map((word) => ({
+      word,
+      used: false
+    }));
+
+    menuGame.slots = menuGame.target.map((word) => ({
+      word,
+      locked: false,
+      el: null
+    }));
+
+    if (menuGame.root) {
+      menuGame.root.classList.remove('is-result', 'is-win', 'is-collect', 'is-rules');
+    }
+    if (menuGame.rulesEl) menuGame.rulesEl.classList.remove('is-visible');
+    if (menuGame.messageEl) menuGame.messageEl.textContent = '';
+    if (menuGame.againEl) menuGame.againEl.hidden = true;
+    if (menuGame.skipBtn) menuGame.skipBtn.hidden = true;
+    if (menuGame.peekBtn) menuGame.peekBtn.hidden = true;
+    if (menuGame.titleEl) menuGame.titleEl.textContent = 'Запомни меню';
+    if (menuGame.hintEl) menuGame.hintEl.textContent = '';
+
+    menuSyncLevelUi();
+    menuRenderSlots();
+    menuRenderBank();
+    if (menuGame.bankEl) menuGame.bankEl.hidden = true;
+    menuSyncSkipUi();
+
+    // Анимация появления карточек: новые слоты выезжают друг за другом.
+    if (menuGame.slotsEl) {
+      menuGame.slotsEl.querySelectorAll('.menu-game__slot').forEach((li, i) => {
+        li.style.animationDelay = (i * 45) + 'ms';
+        li.classList.add('is-appearing');
+      });
+    }
+
+    // Обратный отсчёт и скрытие запускаем ПОСЛЕ окончания появления карточек.
+    menuSetTimeout(() => {
+      if (menuGame.phase !== 'show') return;
+      if (menuGame.slotsEl) {
+        menuGame.slotsEl.querySelectorAll('.menu-game__slot').forEach((li) => {
+          li.classList.remove('is-appearing');
+          li.style.animationDelay = '';
+        });
+      }
+      if (menuGame.progressEl) {
+        menuGame.progressEl.style.animation = 'none';
+        menuGame.progressEl.style.width = '100%';
+        void menuGame.progressEl.offsetWidth;
+        menuGame.progressEl.style.animation =
+          'menuGameProgress ' + previewMs + 'ms linear forwards';
+      }
+      menuSetTimeout(() => menuHideWords(), previewMs);
+    }, MENU_GAME_SHOW_MS);
+  }
+
+  /** Фаза 2: слова растворяются (dissolve + blur + уход вверх), остаются пустые слоты. */
+  function menuHideWords() {
+    if (menuGame.phase !== 'show') return;
+    menuGame.phase = 'hide';
+
+    if (menuGame.slotsEl) {
+      menuGame.slotsEl.querySelectorAll('.menu-game__slot').forEach((li) => {
+        li.classList.add('is-hiding');
+      });
+    }
+
+    menuSetTimeout(() => menuEndReveal(), MENU_GAME_HIDE_MS);
+  }
+
+  /** Пустые пронумерованные слоты + банк из 8 чипов: сборка по памяти. */
+  function menuEndReveal() {
+    menuGame.phase = 'collect';
+    menuGame.peekUntil = 0;
+    menuGame.slots = menuGame.slots.map((slot) => ({
+      word: '',
+      locked: false,
+      el: slot.el
+    }));
+
+    if (menuGame.root) menuGame.root.classList.add('is-collect');
+    if (menuGame.titleEl) menuGame.titleEl.textContent = 'Собери меню по памяти';
+    if (menuGame.progressEl) {
+      menuGame.progressEl.style.animation = 'none';
+      menuGame.progressEl.style.width = '0';
+    }
+
+    menuRenderSlots();
+    if (menuGame.bankEl) menuGame.bankEl.hidden = false;
+    menuRenderBank();
+    menuSyncPeekUi();
+    menuSyncSkipUi();
+  }
+
+
+
   /* ---------- Модальное окно ---------- */
 
   function esc(str) {
@@ -1974,6 +2673,161 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function menuShowResult(correct) {
+    const wordCount = menuGame.target.length || menuWordCount(menuGame.level);
+    const allRight = correct === wordCount;
+    if (menuGame.root) {
+      menuGame.root.classList.toggle('is-win', allRight);
+      menuGame.root.classList.add('is-result');
+    }
+
+    if (allRight) {
+      menuPlayTone('win');
+      menuRememberBest(menuGame.level);
+    } else {
+      menuPlayTone('error');
+    }
+
+    if (allRight && menuGame.root) {
+      // короткий CSS-эффект искр/конфетти
+      const spark = document.createElement('span');
+      spark.className = 'menu-game__spark';
+      spark.setAttribute('aria-hidden', 'true');
+      menuGame.root.appendChild(spark);
+      menuSetTimeout(() => {
+        if (spark.parentNode) spark.parentNode.removeChild(spark);
+      }, 1300);
+    }
+
+    const isFinalLevel = menuGame.level >= MENU_GAME_LEVELS;
+    const hasNextLevel = allRight && !isFinalLevel;
+
+    if (menuGame.messageEl) {
+      if (allRight) {
+        menuGame.messageEl.textContent = isFinalLevel
+          ? 'Всё меню собрано!'
+          : 'Память огонь! Уровень ' + menuGame.level + ' пройден 🥐';
+      } else {
+        menuGame.messageEl.textContent = 'Почти! Порядок слов не совпал — собери их в том же порядке, в котором они были показаны.';
+      }
+    }
+
+    if (menuGame.againEl) {
+      menuGame.againEl.hidden = false;
+      if (hasNextLevel) {
+        menuGame.againEl.textContent = 'Следующий уровень';
+        menuGame.againEl.dataset.next = String(menuGame.level + 1);
+      } else if (allRight) {
+        menuGame.againEl.textContent = 'Сыграть с 1 уровня';
+        menuGame.againEl.dataset.next = '1';
+      } else {
+        menuGame.againEl.textContent = 'Повторить уровень';
+        menuGame.againEl.dataset.next = String(menuGame.level);
+      }
+    }
+    menuSyncBestUi();
+  }
+
+  function openMenuGame() {
+    if (menuGame.isOpen) return;
+    menuGame.isOpen = true;
+    // Открываемся сразу на экране правил: показ слов и таймеры не запускаются.
+    menuShowRules();
+  }
+
+  function closeMenuGame() {
+    menuGame.isOpen = false;
+    menuGame.phase = 'idle';
+    menuGame.level = 1;
+    menuGame.best = Math.max(menuGame.best, loadMenuBest());
+    menuGame.target = [];
+    menuGame.bank = [];
+    menuGame.slots = [];
+    menuGame.revealed = [];
+    menuGame.peekUntil = 0;
+    menuClearTimers();
+    if (menuGame.root) {
+      menuGame.root.classList.remove('menu-game--open', 'is-result', 'is-win', 'is-collect', 'is-rules', 'is-dense', 'is-dense-8');
+      menuGame.root.hidden = true;
+      const spark = menuGame.root.querySelector('.menu-game__spark');
+      if (spark && spark.parentNode) spark.parentNode.removeChild(spark);
+    }
+    if (menuGame.rulesEl) menuGame.rulesEl.classList.remove('is-visible');
+    if (menuGame.slotsEl) menuGame.slotsEl.innerHTML = '';
+    if (menuGame.bankEl) menuGame.bankEl.innerHTML = '';
+    if (menuGame.messageEl) menuGame.messageEl.textContent = '';
+    if (menuGame.againEl) menuGame.againEl.hidden = true;
+    if (menuGame.peekBtn) menuGame.peekBtn.hidden = true;
+    if (menuGame.hintEl) menuGame.hintEl.textContent = '';
+  }
+
+  /** Клик по чипу: слово встаёт в первый свободный слот. */
+  function menuPickChip(chipEl) {
+    if (menuGame.phase !== 'collect') return;
+    const index = Number(chipEl.dataset.chip);
+    const chip = menuGame.bank[index];
+    if (!chip || chip.used) return;
+
+    const freeIndex = menuGame.slots.findIndex((s) => !s.word);
+    if (freeIndex < 0) return;
+
+    chip.used = true;
+    menuGame.slots[freeIndex].word = chip.word;
+    menuPlayTone('pick');
+
+    menuRenderSlots();
+
+    // Все 4 слота заполнены — автоматическая проверка
+    if (menuGame.slots.every((s) => !!s.word)) {
+      menuCheck();
+    }
+  }
+
+  /** Клик по заполненному слоту: слово возвращается обратно в банк. */
+  function menuReturnSlot(slotIndex) {
+    if (menuGame.phase !== 'collect') return;
+    const slot = menuGame.slots[slotIndex];
+    if (!slot || !slot.word || slot.locked) return;
+
+    // Возвращаем чип этого слова обратно в банк
+    const chipIndex = menuGame.bank.findIndex((c) => c.used && c.word === slot.word);
+    if (chipIndex >= 0) menuGame.bank[chipIndex].used = false;
+
+    slot.word = '';
+    slot.locked = false;
+
+    menuRenderSlots();
+    menuRenderBank();
+    if (menuGame.bankEl) menuGame.bankEl.hidden = false;
+  }
+
+  /** Проверка строго по позициям: slots[i] должен совпасть с target[i]. */
+  function menuCheck() {
+    if (menuGame.phase !== 'collect') return;
+    menuClearTimers();
+    menuGame.phase = 'result';
+    menuGame.peekUntil = 0;
+    if (menuGame.peekBtn) menuGame.peekBtn.hidden = true;
+    menuSyncSkipUi();
+
+    let correct = 0;
+    menuGame.slots.forEach((slot, index) => {
+      const isRight = !!slot.word && slot.word === menuGame.target[index];
+      slot.locked = true;
+      if (isRight) correct += 1;
+
+      const li = menuGame.slotsEl
+        ? menuGame.slotsEl.querySelector('.menu-game__slot[data-slot="' + index + '"]')
+        : null;
+      if (!li) return;
+      li.classList.add('is-filled');
+      li.classList.add(isRight ? 'is-right' : 'is-wrong');
+    });
+
+    if (menuGame.bankEl) menuGame.bankEl.hidden = true;
+    menuSetTimeout(() => menuShowResult(correct), 420);
   }
 
   /**
@@ -2073,6 +2927,23 @@
         btn.disabled = true;
         btn.textContent = 'Подарок твой ✨';
       });
+      // День 25: кнопка «Забрать сертификат» отключена — карточка компактная,
+      // а сноска (gift.note) выводится под текстом сертификата.
+      if (Number(item.day) === 25) {
+        btn.hidden = true;
+        btn.setAttribute('hidden', '');
+        if (g.note) {
+          const note = document.createElement('p');
+          note.className = 'gift-note cert__note';
+          note.textContent = g.note;
+          cert.querySelector('.cert__inner').appendChild(note);
+        }
+        // Кнопка мини-игры «Меню завтрака» в самом низу карточки 25-го дня
+        if (Number(item.day) === 25) {
+          ensureMenuGameButton();
+          if (menuGame.menuBtn) menuGame.menuBtn.hidden = false;
+        }
+      }
       return;
     }
 
@@ -2289,6 +3160,7 @@
     setPhotoLinkDay(item.day);
     setHandwritingDay(item.day);
     setHotspotDay(item.day);
+    setMenuGameDay(item.day);
     if (isPhotoLinkDay) {
       els.modalGift.innerHTML = '';
     } else {
@@ -2316,6 +3188,7 @@
     document.body.classList.remove('no-scroll');
     stopHandwritingTyping();
     closeSpoonGame();
+    closeMenuGame();
     setTimeout(() => {
       els.modal.hidden = true;
       if (lastFocused && typeof lastFocused.focus === 'function') {
@@ -3176,6 +4049,7 @@
     initTapBurst();
     ensureModalHandwriting();
     ensureSpoonHotspot();
+    ensureMenuGameButton();
 
     // Восстанавливаем открытые ячейки
     opened.forEach((day) => {
