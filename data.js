@@ -37,6 +37,59 @@
    (пока там заглушки .svg — как только вы положите .jpg, он подхватится сам).
    ============================================================ */
 
+// День 26: HTML-блок расписания (рендерится в открытке дня 26).
+// Объявлен ДО массива ADVENT_DATA, чтобы день 26 мог на него ссылаться.
+window.ADVENT_DAY26_SCHEDULE = `
+  <div class="sched" data-sched>
+    <div class="sched__head">
+      <span class="sched__eyebrow">Расписание</span>
+    </div>
+    <ul class="sched__list">
+      <li class="sched__row">
+        <div class="sched__date"><b>26 декабря</b><span>суббота</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>27 декабря</b><span>воскресенье</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">12:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>29 декабря</b><span>вторник</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">12:30</button><button type="button" class="sched__slot">15:00</button><button type="button" class="sched__slot">20:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>30 декабря</b><span>среда</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">20:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>2 января</b><span>суббота</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">12:00</button><button type="button" class="sched__slot">14:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>3 января</b><span>воскресенье</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">12:00</button><button type="button" class="sched__slot">14:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>4 января</b><span>понедельник</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">14:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>5 января</b><span>вторник</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>6 января</b><span>среда</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">14:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+      <li class="sched__row">
+        <div class="sched__date"><b>7 января</b><span>четверг</span></div>
+        <div class="sched__slots"><button type="button" class="sched__slot">12:00</button><button type="button" class="sched__slot">14:00</button><button type="button" class="sched__slot">16:00</button><button type="button" class="sched__slot">19:00</button></div>
+      </li>
+    </ul>
+    <p class="sched__choice" data-sched-choice hidden></p>
+  </div>
+`;
+
 const ADVENT_DATA = [
 
   /* ── 20 декабря ─────────────────────────────────────────── */
@@ -149,13 +202,20 @@ const ADVENT_DATA = [
     day: 26,
     tint: 'dusty',
     span: 'wide',
-    title: 'ЖУК УХОДИ ЕЩЕ РАНО',
-    caption: 'ЖУК УХОДИ ЕЩЕ РАНО',
+    photo: 'images/26.jpg',
+    title: 'Билеты на экскурсию в Центр «Зотов»',
+    caption: '',
     gift: {
-      type: 'text',
-      text: 'ЖУК УХОДИ ЕЩЕ РАНО',
-      sign: 'ЖУК УХОДИ ЕЩЕ РАНО'
-    }
+  type: 'text',
+  title: null,
+  text: 'Сегодня всё просто, без игр.',
+  // Читается лениво (геттер срабатывает при первом обращении в renderGift),
+  // чтобы значение было непустым независимо от порядка объявлений.
+  get html() {
+    return window.ADVENT_DAY26_SCHEDULE || '';
+  },
+  sign: ''
+}
   },
 
   /* ── 27 декабря ─────────────────────────────────────────── */
@@ -232,6 +292,52 @@ const ADVENT_DATA = [
   }
 
 ];
-
 // Делаем данные доступными для script.js
 window.ADVENT_DATA = ADVENT_DATA;
+
+/**
+ * Оживляет блок расписания внутри открытки дня 26: тап по чипсу времени
+ * выделяет слот, лучший день и показывает строку «Ты выбрала: …».
+ */
+window.initAdventSchedule = function initAdventSchedule(root) {
+  if (!root) return;
+  const sched = root.querySelector ? root.querySelector('[data-sched]') : null;
+  if (!sched) return;
+  const choice = sched.querySelector('[data-sched-choice]');
+
+  sched.addEventListener('click', (e) => {
+    const slot = e.target.closest ? e.target.closest('.sched__slot') : null;
+    if (!slot) return;
+
+    const wasActive = slot.classList.contains('is-active');
+
+    sched.querySelectorAll('.sched__slot.is-active').forEach((el) => {
+      el.classList.remove('is-active');
+      el.removeAttribute('aria-pressed');
+    });
+    sched.querySelectorAll('.sched__row.is-active').forEach((el) => {
+      el.classList.remove('is-active');
+    });
+
+    if (wasActive) {
+      if (choice) {
+        choice.hidden = true;
+        choice.textContent = '';
+      }
+      return;
+    }
+
+    slot.classList.add('is-active');
+    slot.setAttribute('aria-pressed', 'true');
+    const row = slot.closest('.sched__row');
+    if (row) row.classList.add('is-active');
+
+    if (choice) {
+      const date = row ? row.querySelector('.sched__date b') : null;
+      const weekday = row ? row.querySelector('.sched__date span') : null;
+      choice.textContent = 'Ты выбрала: ' + (date ? date.textContent : '') +
+        (weekday ? ', ' + weekday.textContent : '') + ' — ' + slot.textContent + ' ✨';
+      choice.hidden = false;
+    }
+  });
+};

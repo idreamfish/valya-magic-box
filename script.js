@@ -3159,11 +3159,26 @@
     // type: 'text' — открытка-поздравление
     const letter = document.createElement('div');
     letter.className = 'letter';
+    // g.html содержит готовую разметку (день 26 — блок расписания сеансов).
+    // Вставляем его отдельным узлом: так .sched не попадает под textContent
+    // и не может быть задут/скрыт стилями .letter__text / pre-line.
     letter.innerHTML =
       '<span class="letter__flake" aria-hidden="true">❄</span>' +
       '<p class="letter__text">' + esc(g.text || '') + '</p>' +
+      (g.eyebrow ? '<p class="letter__eyebrow">' + esc(g.eyebrow) + '</p>' : '') +
       (g.sign ? '<p class="letter__sign">' + esc(g.sign) + '</p>' : '');
+    if (g.html) {
+      const htmlWrap = document.createElement('div');
+      htmlWrap.className = 'letter__extra';
+      htmlWrap.innerHTML = g.html;
+      letter.appendChild(htmlWrap);
+    }
     els.modalGift.appendChild(letter);
+
+    // День 26: оживляем блок расписания (выбор удобного сеанса).
+    if (g.html && typeof window.initAdventSchedule === 'function') {
+      window.initAdventSchedule(letter);
+    }
 
     // Сноска (gift.note) — отдельным элементом .gift-note, не склеивая с gift.text.
     if (g.note) {
@@ -4286,3 +4301,289 @@
 
 })();
 
+
+
+/* ===== Мобильная пасхалка «Птичка» (<= 768px / touch, только 26-й день) ===== */
+(function () {
+  "use strict";
+  if (window.__birdEasterEggInit) return;
+  window.__birdEasterEggInit = true;
+
+  var BIRD_DAY = 26;
+  var PHRASES = ["Ты самая лучшая", "Люблю тебя", "Ты самая красивая", "Моё солнышко", "Обнимаю", "Самая родная", "Самая вкусная", "Самая любимая", "Самая нежная"];
+  var reduced = false;
+  try { reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+  // «Уменьшить движение» — пасхалку не показываем вообще.
+  if (reduced) return;
+
+  var wrap = document.createElement("div");
+  wrap.className = "bird-egg";
+  wrap.setAttribute("aria-hidden", "true");
+  wrap.innerHTML =
+    '<div class="bird-egg__inner">' +
+      '<div class="bird-egg__label">Поймай меня</div>' +
+      '<div class="bird-egg__pops"></div>' +
+      '<div class="bird-egg__sprite">' +
+        '<svg class="bird-svg" viewBox="0 0 96 88" width="76" height="70" role="img" aria-label="Птичка">' +
+          '<g stroke="#6b4a3a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">' +
+            '<path d="M26 52 C14 48 9 39 6 30 C15 32 21 36 26 44 Z" fill="#e9c58f"/>' +
+            '<path d="M27 64 C30 77 40 82 52 81 C44 75 38 69 34 62 Z" fill="#f3dcc0"/>' +
+            '<ellipse cx="52" cy="52" rx="27" ry="22" fill="#fbe9d2"/>' +
+            '<ellipse cx="52" cy="58" rx="19" ry="14" fill="#f6d2c2" stroke="none" opacity="0.75"/>' +
+            '<path d="M62 30 C66 19 70 15 77 12 C72 21 72 25 74 28 C70 26 67 27 66 31 Z" fill="#e9b96e"/>' +
+            '<circle cx="64" cy="40" r="16" fill="#fdeeda"/>' +
+            '<ellipse cx="71" cy="48" rx="6" ry="4.2" fill="#f0a8a2" stroke="none"/>' +
+            '<circle cx="68" cy="38" r="3.1" fill="#5a3d2e" stroke="none"/>' +
+            '<circle cx="69.2" cy="36.8" r="1.1" fill="#fff" stroke="none"/>' +
+            '<path d="M79 43 C86 43 90 45 92 48 C87 49 83 49 80 47 Z" fill="#e9a55e"/>' +
+          '</g>' +
+          '<g class="bird-wing">' +
+            '<path d="M46 48 C41 37 47 29 58 27 C56 34 57 38 60 41 C53 41 49 44 46 48 Z" fill="#f7d9ad" stroke="#6b4a3a" stroke-width="2.4" stroke-linejoin="round"/>' +
+          '</g>' +
+        '</svg>' +
+      '</div>' +
+    '</div>';
+
+  var sprite = wrap.querySelector(".bird-egg__sprite");
+  var pops = wrap.querySelector(".bird-egg__pops");
+  var label = wrap.querySelector(".bird-egg__label");
+
+  var vw = window.innerWidth || 360;
+  var vh = window.innerHeight || 640;
+  var W = 76, H = 70;
+  var x = vw * 0.5, y = vh * 0.25;
+  var vx = 0, vy = 0;
+  var dir = 1;
+  var t0 = 0;
+  var last = 0;
+  var rafId = 0;
+  var lastTap = 0;
+  var active = false;      // идёт ли полёт прямо сейчас
+  var mounted = false;     // вставлена ли обёртка в документ
+  var popIdx = 0;
+  var labelTimer = 0;
+  var labelRemoveTimer = 0;
+  var speedTimer = 0;
+
+  function clamp() {
+    x = Math.max(14, Math.min(vw - W - 14, x));
+    y = Math.max(14, Math.min(vh - H - 96, y));
+  }
+  function seed() {
+    vw = window.innerWidth || vw;
+    vh = window.innerHeight || vh;
+    x = vw * 0.5 + (Math.random() - 0.5) * vw * 0.5;
+    y = vh * 0.25 + (Math.random() - 0.5) * vh * 0.18;
+    dir = Math.random() < 0.5 ? -1 : 1;
+    vx = (0.055 + Math.random() * 0.06) * dir;
+    vy = (Math.random() - 0.5) * 0.03;
+    clamp();
+  }
+
+  function render() {
+    sprite.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+    wrap.style.setProperty("--bird-x", x.toFixed(1) + "px");
+    wrap.style.setProperty("--bird-y", y.toFixed(1) + "px");
+    wrap.style.setProperty("--bird-dir", dir >= 0 ? "1" : "-1");
+  }
+
+  function step(now) {
+    rafId = 0;
+    if (!active || !mounted) return;
+    // Пауза при скрытой вкладке: просто не планируем следующий кадр.
+    if (document.hidden) return;
+
+    var dt = Math.min(48, now - last);
+    last = now;
+    var tt = (now - t0) / 1000;
+
+    // мягкий «дрейф» по вертикали
+    vy += (Math.sin(tt * 1.1) * 0.018 + Math.sin(tt * 0.37 + 1.3) * 0.012) * (dt / 16.67) * 0.5;
+
+    if (x <= 14 && vx < 0) { vx = -vx; x = 14; }
+    if (x >= vw - W - 14 && vx > 0) { vx = -vx; x = vw - W - 14; }
+    if (y <= 14 && vy < 0) { vy = -vy; y = 14; }
+    if (y >= vh - H - 96 && vy > 0) { vy = -vy; y = vh - H - 96; }
+
+    x += vx * dt;
+    y += vy * dt;
+
+    if (vy > 0.06) vy = 0.06;
+    if (vy < -0.06) vy = -0.06;
+
+    dir = vx >= 0 ? 1 : -1;
+
+    render();
+    rafId = requestAnimationFrame(step);
+  }
+
+  function start() {
+    if (active) return;
+    active = true;
+    last = performance.now();
+    if (!t0) t0 = last;
+    if (!rafId) rafId = requestAnimationFrame(step);
+  }
+  function stop() {
+    active = false;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  }
+
+  function isMobile() {
+    var touch = (navigator.maxTouchPoints || 0) > 0 ||
+      (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+    return window.innerWidth <= 768 || touch;
+  }
+  /** Сейчас открыта модалка 26-го дня? */
+  function isDay26Open() {
+    var card = document.querySelector(".modal__card");
+    return !!card && card.getAttribute("data-day") === String(BIRD_DAY);
+  }
+  function canRun() { return isMobile() && isDay26Open(); }
+
+  function onResize() {
+    vw = window.innerWidth || vw;
+    vh = window.innerHeight || vh;
+    clamp();
+    render();
+  }
+
+  function showPhrase() {
+    var r = sprite.getBoundingClientRect();
+    var el = document.createElement("span");
+    el.className = "bird-egg__pop";
+    el.textContent = PHRASES[popIdx % PHRASES.length];
+    popIdx++;
+    var rot = (Math.random() * 12 - 6).toFixed(1) + "deg";
+    el.style.setProperty("--pop-rot", rot);
+    var left = Math.max(80, Math.min(vw - 80, r.left + r.width / 2));
+    var top = Math.max(70, r.top + r.height / 2);
+    el.style.left = left.toFixed(1) + "px";
+    el.style.top = top.toFixed(1) + "px";
+    pops.appendChild(el);
+    var kill = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+    el.addEventListener("animationend", kill, { once: true });
+    setTimeout(kill, 2200);
+  }
+
+  function onTap(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    var now = performance.now();
+    if (now - lastTap < 160) return;
+    lastTap = now;
+
+    showPhrase();
+
+    // отскок: оттолкнуть от точки тапа
+    var r = sprite.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var cy = r.top + r.height / 2;
+    var px = (ev.clientX != null ? ev.clientX : cx);
+    var py = (ev.clientY != null ? ev.clientY : cy);
+    var dx = cx - px, dy = cy - py;
+    var len = Math.max(1, Math.hypot(dx, dy));
+    vx = (dx / len) * 0.28;
+    vy = (dy / len) * 0.16;
+    if (Math.abs(vx) < 0.08) vx = (vx >= 0 ? 1 : -1) * 0.12;
+    dir = vx >= 0 ? 1 : -1;
+
+    sprite.classList.remove("bird-egg__sprite--bounce");
+    void sprite.offsetWidth;
+    sprite.classList.add("bird-egg__sprite--bounce");
+
+    // мягко возвращаемся к обычной скорости после отскока
+    if (speedTimer) clearTimeout(speedTimer);
+    speedTimer = setTimeout(function () {
+      speedTimer = 0;
+      if (!active) return;
+      vx = (vx >= 0 ? 1 : -1) * 0.085;
+    }, 520);
+  }
+
+  /* ---------- Запуск / остановка / удаление ---------- */
+
+  function startBird() {
+    if (!canRun()) return;
+    if (!mounted) {
+      document.body.appendChild(wrap);
+      mounted = true;
+      wrap.classList.add("bird-egg--on");
+      seed();
+      render();
+
+      // подсказка «Поймай меня» постепенно растворяется, чтобы не мешать
+      if (label) {
+        label.classList.remove("bird-egg__label--fade");
+        labelTimer = setTimeout(function () { label.classList.add("bird-egg__label--fade"); }, 9000);
+        labelRemoveTimer = setTimeout(function () {
+          if (label && label.parentNode) label.parentNode.removeChild(label);
+        }, 10200);
+      }
+    }
+    wrap.classList.add("bird-egg--on");
+    t0 = 0;
+    start();
+  }
+
+  function stopBird() {
+    stop();
+    mounted = false;
+    if (labelTimer) { clearTimeout(labelTimer); labelTimer = 0; }
+    if (labelRemoveTimer) { clearTimeout(labelRemoveTimer); labelRemoveTimer = 0; }
+    if (speedTimer) { clearTimeout(speedTimer); speedTimer = 0; }
+    if (pops) pops.innerHTML = "";
+    if (sprite) sprite.classList.remove("bird-egg__sprite--bounce");
+    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    wrap.classList.remove("bird-egg--on");
+    t0 = 0;
+  }
+
+  sprite.addEventListener("pointerdown", onTap, { passive: false });
+  sprite.addEventListener("touchstart", function (ev) { ev.preventDefault(); }, { passive: false });
+
+  // --- Подписки на окружение (объявления подняты выше, ошибок TDZ нет) ---
+  window.addEventListener("resize", function () {
+    if (mounted) onResize();
+    if (mounted && !canRun()) stopBird();
+  }, { passive: true });
+  window.addEventListener("orientationchange", function () {
+    if (mounted) onResize();
+  }, { passive: true });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      stop();
+    } else if (mounted && canRun()) {
+      t0 = 0;
+      start();
+    }
+  });
+
+  // Пасхалка живёт только пока открыта модалка 26-го дня:
+  // при закрытии/переходе на другой день — остановка и удаление из DOM.
+  function syncWithModal() {
+    var modal = document.getElementById("modal");
+    var modalOpen = !!modal && !modal.hidden && modal.classList.contains("modal--open");
+    var isOpen = modalOpen && isDay26Open();
+
+    if (isOpen) {
+      if (!mounted) startBird();
+      return;
+    }
+    if (mounted) stopBird();
+  }
+
+  if (window.MutationObserver) {
+    var modalEl = document.getElementById("modal");
+    if (modalEl) {
+      new MutationObserver(function () { syncWithModal(); })
+        .observe(modalEl, { attributes: true, attributeFilter: ["hidden", "class"] });
+    }
+    var cardEl = document.querySelector(".modal__card");
+    if (cardEl) {
+      new MutationObserver(function () { syncWithModal(); })
+        .observe(cardEl, { attributes: true, attributeFilter: ["data-day"] });
+    }
+  }
+})();
