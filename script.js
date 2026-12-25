@@ -2385,13 +2385,17 @@
       num.textContent = String(index + 1);
       li.appendChild(num);
 
-      if (slot.word || (menuGame.peekUntil > Date.now() && !slot.locked)) {
+      const peekWord = menuGame.peekUntil > Date.now() && !slot.locked
+        ? (menuGame.target[index] || '')
+        : '';
+      if (slot.word || peekWord) {
         const tag = document.createElement('button');
         tag.type = 'button';
         tag.className = 'menu-game__slot-word menu-game__slot-btn';
-        tag.textContent = slot.word || menuGame.revealed[index] || '';
+        tag.textContent = slot.word || peekWord;
         li.appendChild(tag);
         li.classList.add('is-filled');
+        if (!slot.word) li.classList.add('is-peek');
       } else {
         const word = document.createElement('span');
         word.className = 'menu-game__slot-word';
@@ -2571,7 +2575,7 @@
     menuPlayTone('pick');
     menuRenderSlots();
     if (menuGame.hintEl) {
-      menuGame.hintEl.textContent = 'Подсказка — тот же порядок: ' + menuGame.target.join(', ');
+      menuGame.hintEl.textContent = 'Подсказка: слова ещё раз на 1,2 с — запомни порядок!';
     }
     menuSetTimeout(() => {
       menuGame.peekUntil = 0;
@@ -2709,6 +2713,11 @@
     menuAnticheatRecover();
   }
 
+  /** Запрет контекстного меню на контейнере игры (day === 25). */
+  function menuOnContextMenu(e) {
+    e.preventDefault();
+  }
+
   /** Навешивает слушатели античита (идемпотентно, снимается в menuUnbindAnticheat). */
   function menuBindAnticheat() {
     if (menuGame.anticheatBound) return;
@@ -2718,6 +2727,7 @@
     window.addEventListener('pageshow', menuAnticheatOnPageShow);
     window.addEventListener('blur', menuAnticheatOnBlur);
     window.addEventListener('focus', menuAnticheatOnFocus);
+    if (menuGame.root) menuGame.root.addEventListener('contextmenu', menuOnContextMenu);
   }
 
   /** Снимает все слушатели античита и сбрасывает его таймеры/флаг. */
@@ -2727,6 +2737,7 @@
     window.removeEventListener('pageshow', menuAnticheatOnPageShow);
     window.removeEventListener('blur', menuAnticheatOnBlur);
     window.removeEventListener('focus', menuAnticheatOnFocus);
+    if (menuGame.root) menuGame.root.removeEventListener('contextmenu', menuOnContextMenu);
     menuGame.anticheatBound = false;
     menuCancelAnticheatBlur();
     menuGame.anticheatTriggered = false;

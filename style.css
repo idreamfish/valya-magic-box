@@ -3211,6 +3211,9 @@ a.gift-action__btn:active {
   opacity: 0;
   pointer-events: none;
   transition: opacity .28s ease;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .modal__card.modal__card--cert25 .menu-game[hidden] { display: none; }
