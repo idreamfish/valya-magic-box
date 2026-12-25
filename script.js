@@ -2054,16 +2054,20 @@
     }
   }
 
-  /** Количество слов на уровне: 4,4,5,5,6,6,6,6,6,6 (шаг — две ступени, максимум 6). */
+  /** Количество слов на уровне: 3,3,4,4,5,5,5,5,5,5 (шаг — две ступени, максимум 5). */
   function menuWordCount(level) {
     const step = Math.floor((level - 1) / 2);
-    return Math.min(6, 4 + step);
+    return Math.min(5, 3 + step);
   }
 
-  /** Время показа слов на уровне в мс: 2000,2000,2500,2500,4500,4500,4000,4000,3500,3500. */
+  /** Время показа слов на уровне в мс: 1500,1500,2000,2000,2500,2500,2500,2500,2200,2000. */
   function menuPreviewMs(level) {
-    const step = Math.floor((level - 1) / 2);
-    return step <= 1 ? 2000 + step * 500 : 4500 - (step - 2) * 500;
+    const lvl = Math.max(1, Math.min(10, Number(level) || 1));
+    if (lvl <= 2) return 1500;
+    if (lvl <= 4) return 2000;
+    if (lvl <= 8) return 2500;
+    if (lvl === 9) return 2200;
+    return 2000;
   }
 
   const menuGame = {
