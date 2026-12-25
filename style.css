@@ -3697,6 +3697,30 @@ a.gift-action__btn:active {
 
 .modal__card.modal__card--cert25 .menu-game__message:empty { display: none; }
 
+/* Античит (day === 25): при уходе с вкладки раунд сбрасывается,
+   а на возвращение показывается надпись-предупреждение */
+.modal__card.modal__card--cert25 .menu-game__message.is-anticheat,
+.modal__card.modal__card--cert25 .menu-game.is-anticheat .menu-game__message {
+  color: #B23B3B;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-anticheat .menu-game__body {
+  animation: menuGameAnticheatShake .45s ease both;
+}
+
+.modal__card.modal__card--cert25 .menu-game.is-anticheat-note .menu-game__message {
+  color: #B23B3B;
+}
+
+@keyframes menuGameAnticheatShake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+  100% { transform: translateX(0); }
+}
+
 .modal__card.modal__card--cert25 .menu-game__again {
   align-self: center;
   margin-top: 2px;
@@ -3972,6 +3996,9 @@ a.gift-action__btn:active {
     animation: none;
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
+  }
+  .modal__card.modal__card--cert25 .menu-game.is-anticheat .menu-game__body {
+    animation: none;
   }
 }
 

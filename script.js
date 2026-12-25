@@ -2054,14 +2054,16 @@
     }
   }
 
-  /** Количество слов на уровне (растёт каждые две ступени): 4,4,5,5,6,6,7,7,8,8. */
+  /** Количество слов на уровне: 4,4,5,5,6,6,6,6,6,6 (шаг — две ступени, максимум 6). */
   function menuWordCount(level) {
-    return 4 + Math.floor((level - 1) / 2);
+    const step = Math.floor((level - 1) / 2);
+    return Math.min(6, 4 + step);
   }
 
-  /** Время показа слов на уровне в мс: 2000,2000,2500,2500,...,4000. */
+  /** Время показа слов на уровне в мс: 2000,2000,2500,2500,3000,3000,2500,2500,2000,2000. */
   function menuPreviewMs(level) {
-    return 2000 + Math.floor((level - 1) / 2) * 500;
+    const step = Math.floor((level - 1) / 2);
+    return step <= 2 ? 2000 + step * 500 : 3000 - (step - 2) * 500;
   }
 
   const menuGame = {
@@ -2094,7 +2096,10 @@
     peekBtn: null,
     muteBtn: null,
     levelEl: null,
-    fxTimers: new Set()   // таймеры финальной анимации (10/10), гасим отдельно
+    fxTimers: new Set(),   // таймеры финальной анимации (10/10), гасим отдельно
+    anticheatTriggered: false,   // сработал ли античит (уход с вкладки во время раунда)
+    anticheatBlurTimer: null,    // дебаунс window blurs (~450 мс), отменяется на focus
+    anticheatBound: false        // слушатели античита навешены
   };
 
   /** Регистрирует таймер мини-игры, чтобы гарантированно погасить его при закрытии. */
@@ -2581,6 +2586,7 @@
   /** Экран правил: оверлей открыт, таймеры и показ слов ещё не запущены. */
   function menuShowRules() {
     menuClearTimers();
+    menuUnbindAnticheat();
     menuGame.level = 1;
     menuGame.phase = 'rules';
     menuGame.target = [];
@@ -2623,12 +2629,120 @@
     });
   }
 
+  /* ---------- Античит «Меню завтрака» (day === 25) ---------- */
+
+  const MENU_ANTICHEAT_TEXT = 'Не жульничай хитрожопый жук';
+
+  /** Идёт ли сейчас активный раунд: показ слов, анимация скрытия или сбор по памяти. */
+  function menuIsRoundActive() {
+    if (!menuGame.isOpen) return false;
+    return menuGame.phase === 'show' || menuGame.phase === 'hide' || menuGame.phase === 'collect';
+  }
+
+  /** Сброс дебаунса blur (вызывается на focus). */
+  function menuCancelAnticheatBlur() {
+    if (menuGame.anticheatBlurTimer) {
+      clearTimeout(menuGame.anticheatBlurTimer);
+      menuGame.anticheatBlurTimer = null;
+    }
+  }
+
+  /** Уход с вкладки во время раунда: флаг + мгновенная очистка таймеров раунда. */
+  function menuAnticheatTrigger() {
+    menuCancelAnticheatBlur();
+    if (!menuIsRoundActive()) return;
+    menuGame.anticheatTriggered = true;
+    menuClearTimers();
+    menuClearFinalFx();
+    if (menuGame.root) menuGame.root.classList.add('is-anticheat');
+  }
+
+  /** Возврат на вкладку после срабатывания: новый набор слов уровня, раунд с начала + надпись. */
+  function menuAnticheatRecover() {
+    if (!menuGame.anticheatTriggered) return;
+    menuGame.anticheatTriggered = false;
+    menuCancelAnticheatBlur();
+    if (!menuGame.isOpen || !menuGame.root) return;
+    if (menuGame.root) menuGame.root.classList.remove('is-anticheat');
+    if (menuGame.root) menuGame.root.classList.remove('menu-game--open');
+    const restartLevel = Math.max(1, Math.min(MENU_GAME_LEVELS, Number(menuGame.level) || 1));
+    menuGame.peekLeft = Math.max(menuGame.peekLeft, 1);
+    menuStartLevel(restartLevel);
+    if (menuGame.hintEl) menuGame.hintEl.textContent = MENU_ANTICHEAT_TEXT;
+    if (menuGame.messageEl) menuGame.messageEl.textContent = MENU_ANTICHEAT_TEXT;
+    if (menuGame.root) {
+      menuGame.root.classList.add('is-anticheat-note');
+      void menuGame.root.offsetWidth;
+      requestAnimationFrame(() => {
+        if (menuGame.root) menuGame.root.classList.add('menu-game--open');
+      });
+    }
+  }
+
+  function menuAnticheatOnVisibility() {
+    if (document.hidden) {
+      menuAnticheatTrigger();
+    } else {
+      menuAnticheatRecover();
+    }
+  }
+
+  function menuAnticheatOnPageHide() {
+    menuAnticheatTrigger();
+  }
+
+  function menuAnticheatOnBlur() {
+    menuCancelAnticheatBlur();
+    if (!menuIsRoundActive()) return;
+    menuGame.anticheatBlurTimer = setTimeout(() => {
+      menuGame.anticheatBlurTimer = null;
+      menuAnticheatTrigger();
+    }, 450);
+  }
+
+  function menuAnticheatOnFocus() {
+    menuCancelAnticheatBlur();
+    menuAnticheatRecover();
+  }
+
+  function menuAnticheatOnPageShow() {
+    menuAnticheatRecover();
+  }
+
+  /** Навешивает слушатели античита (идемпотентно, снимается в menuUnbindAnticheat). */
+  function menuBindAnticheat() {
+    if (menuGame.anticheatBound) return;
+    menuGame.anticheatBound = true;
+    document.addEventListener('visibilitychange', menuAnticheatOnVisibility);
+    window.addEventListener('pagehide', menuAnticheatOnPageHide);
+    window.addEventListener('pageshow', menuAnticheatOnPageShow);
+    window.addEventListener('blur', menuAnticheatOnBlur);
+    window.addEventListener('focus', menuAnticheatOnFocus);
+  }
+
+  /** Снимает все слушатели античита и сбрасывает его таймеры/флаг. */
+  function menuUnbindAnticheat() {
+    document.removeEventListener('visibilitychange', menuAnticheatOnVisibility);
+    window.removeEventListener('pagehide', menuAnticheatOnPageHide);
+    window.removeEventListener('pageshow', menuAnticheatOnPageShow);
+    window.removeEventListener('blur', menuAnticheatOnBlur);
+    window.removeEventListener('focus', menuAnticheatOnFocus);
+    menuGame.anticheatBound = false;
+    menuCancelAnticheatBlur();
+    menuGame.anticheatTriggered = false;
+    if (menuGame.root) menuGame.root.classList.remove('is-anticheat', 'is-anticheat-note');
+  }
+
   /**
    * Запускает уровень: wordCount целевых слов + wordCount уникальных отвлекалок.
    * Порядок слов важен: slots[i] должен совпасть с target[i].
    */
   function menuStartLevel(level) {
     menuClearTimers();
+    menuBindAnticheat();
+    menuGame.anticheatTriggered = false;
+    menuCancelAnticheatBlur();
+    if (menuGame.root) menuGame.root.classList.remove('is-anticheat', 'is-anticheat-note');
     const safeLevel = Math.max(1, Math.min(MENU_GAME_LEVELS, Number(level) || 1));
     const wordCount = menuWordCount(safeLevel);
     const previewMs = menuPreviewMs(safeLevel);
@@ -2816,6 +2930,7 @@
   }
 
   function closeMenuGame() {
+    menuUnbindAnticheat();
     menuGame.isOpen = false;
     menuGame.phase = 'idle';
     menuGame.level = 1;
