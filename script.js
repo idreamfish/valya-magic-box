@@ -1944,6 +1944,9 @@
     card.classList.toggle('modal__card--photo-link', !!url);
     // День 25: компактная модалка-сертификат без вертикальной прокрутки.
     card.classList.toggle('modal__card--cert25', Number(day) === 25);
+    // День 27: модалка-сертификат Belle You — своя картинка (contain, без
+    // обрезки собак), короткий заголовок «День 27» и контрастная кнопка.
+    card.classList.toggle('modal__card--cert27', Number(day) === 27);
 
     // Хотспот-ссылка над кнопкой «СМОТРЕТЬ ВИДЕО» — единственный кликабельный
     // элемент письма: <a target="_blank">, а не кнопка, чтобы работала честная ссылка.
@@ -3110,18 +3113,27 @@
       cert.className = 'cert';
       cert.innerHTML =
         '<div class="cert__inner">' +
-          '<p class="cert__eyebrow">' + esc(g.eyebrow || 'Подарочный сертификат для Вали') + '</p>' +
+          (Number(item.day) === 27
+            ? ''
+            : '<p class="cert__eyebrow">' + esc(g.eyebrow || 'Подарочный сертификат для Вали') + '</p>') +
           (g.title ? '<h3 class="cert__title">' + esc(g.title) + '</h3>' : '') +
           '<div class="cert__ornament" aria-hidden="true">✦</div>' +
           '<p class="cert__text">' + esc(g.text || '') + '</p>' +
-          (g.code ? '<p class="cert__code">' + esc(g.code) + '</p>' : '') +
-          '<button type="button" class="cert__btn">' +
-            esc(g.buttonLabel || 'Забрать подарок') +
-          '</button>' +
+          (g.code && Number(item.day) !== 27 ? '<p class="cert__code">' + esc(g.code) + '</p>' : '') +
+          (Number(item.day) === 27 && g.certificateUrl
+            ? '<a class="cert__btn cert__btn--download" href="' + esc(g.certificateUrl) + '" download="' +
+                esc(g.downloadName || 'day27-certificate.pdf') + '">' +
+                esc(g.buttonLabel || 'Получить сертификат') +
+              '</a>'
+            : '<button type="button" class="cert__btn">' +
+                esc(g.buttonLabel || 'Забрать подарок') +
+              '</button>') +
         '</div>';
       els.modalGift.appendChild(cert);
 
       const btn = cert.querySelector('.cert__btn');
+      // День 27: кнопка — обычная ссылка на скачивание PDF, конфетти не нужны.
+      if (btn && btn.tagName === 'A') return;
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
         const r = btn.getBoundingClientRect();
@@ -3370,16 +3382,23 @@
     const isPhotoLinkDay = !!DAY_PHOTO_HOTSPOT[Number(item.day)];
 
     // День 24: только картинка + хотспот-ссылка на видео, без текста и кнопки.
-    els.modalTitle.textContent = isPhotoLinkDay ? '' : (item.title || '');
+    // День 27: заголовок-дубль (шутка про Бенни и Ричи) убран — вместо него
+    // короткий «День 27»; сама шутка остаётся в карточке сертификата.
+    const isCert27Day = Number(item.day) === 27;
+    els.modalTitle.textContent = isPhotoLinkDay
+      ? ''
+      : (isCert27Day ? 'День 27' : (item.title || ''));
     // Плашка «День N · N декабря» убрана из карточки: скрываем её полностью.
     if (els.modalDay) {
       els.modalDay.hidden = true;
       els.modalDay.textContent = '';
     }
-    els.modalCaption.textContent = isPhotoLinkDay ? '' : (item.caption || '');
+    els.modalCaption.textContent = (isPhotoLinkDay || isCert27Day) ? '' : (item.caption || '');
     els.modalPhoto.alt = isPhotoLinkDay
       ? 'Видеопоздравление от Kinder'
-      : (item.caption || ('Фото за ' + item.day + ' декабря'));
+      : (isCert27Day
+          ? 'Сертификат в Belle You: Бенни и Ричи'
+          : (item.caption || ('Фото за ' + item.day + ' декабря')));
     setPhotoSrc(els.modalPhoto, item.day, item.photo);
     setPhotoLinkDay(item.day);
     setHandwritingDay(item.day);

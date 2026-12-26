@@ -1159,6 +1159,48 @@ a.gift-action__btn:active {
 
 .cert__btn:active { transform: translateY(0) scale(.97); }
 
+/* День 27: кнопка-ссылка «Получить сертификат» — контрастная пудрово-розовая
+   (насыщенный фон, тонкая рамка, тень, hover/active), кликабельна как ссылка. */
+.cert__btn--download {
+  display: inline-block;
+  text-decoration: none;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  color: #FFF8F3;
+  border: 1px solid rgba(167, 89, 110, .75);
+  background: linear-gradient(180deg, #D87F94 0%, #C2627A 100%);
+  box-shadow:
+    0 14px 26px -12px rgba(140, 66, 88, .9),
+    0 3px 0 rgba(140, 66, 88, .35),
+    inset 0 1px 0 rgba(255, 255, 255, .45);
+  transition: transform .2s ease, box-shadow .2s ease, background .2s ease, color .2s ease;
+}
+
+.cert__btn--download:hover {
+  transform: translateY(-2px);
+  filter: none;
+  color: #FFFDFB;
+  background: linear-gradient(180deg, #E2929F 0%, #CB6C84 100%);
+  box-shadow:
+    0 18px 30px -12px rgba(140, 66, 88, .95),
+    0 4px 0 rgba(140, 66, 88, .35),
+    inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+
+.cert__btn--download:active {
+  transform: translateY(1px) scale(.98);
+  background: linear-gradient(180deg, #C56A81 0%, #AE4F68 100%);
+  box-shadow:
+    0 8px 16px -10px rgba(140, 66, 88, .95),
+    inset 0 2px 4px rgba(100, 40, 58, .35);
+}
+
+.cert__btn--download:focus-visible {
+  outline: 2px solid rgba(167, 89, 110, .95);
+  outline-offset: 3px;
+}
+
 .cert__btn[disabled] {
   cursor: default;
   background: linear-gradient(180deg, #F3DFA0, #E3C46B);
@@ -2608,6 +2650,79 @@ a.gift-action__btn:active {
   .modal__card.modal__card--cert25 .modal__photo,
   .modal__card.modal__card--cert25 .modal__photo-wrap {
     max-height: 24dvh;
+  }
+}
+
+/* ============================================================
+   ДЕНЬ 27 — СЕРТИФИКАТ BELLE YOU
+   ------------------------------------------------------------
+   Карточка получает класс .modal__card--cert27 (только day === 27):
+   - картинка заполняет контейнер целиком: width/height 100%,
+     object-fit: cover, фокус center 75% (девушка + обе собаки с трусами);
+   - контейнер без розового фона-заглушки (прозрачный), без пустых полей;
+   - заголовок «День 27» по центру (шутка про Бенни и Ричи осталась только
+     в карточке сертификата);
+   - контрастная пудрово-розовая кнопка «Получить сертификат».
+   ============================================================ */
+
+.modal__card.modal__card--cert27 {
+  width: min(94vw, 560px);
+  max-width: min(94vw, 560px);
+}
+
+.modal__card.modal__card--cert27 .modal__photo-wrap {
+  width: 100%;
+  margin: 0 auto;
+  aspect-ratio: auto;
+  height: auto;
+  max-height: none;
+  display: block;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+  border-radius: clamp(14px, 2vw, 20px);
+}
+
+.modal__card.modal__card--cert27 .modal__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: center;
+  background: transparent;
+}
+
+.modal__card.modal__card--cert27 .modal__title {
+  text-align: center;
+  font-size: clamp(21px, 2.8vw, 26px);
+}
+
+/* Пустых полос по бокам/сверху у фото нет: подпись и верхний отступ подарка
+   у дня 27 не нужны (текст сертификата и кнопка не меняются). */
+.modal__card.modal__card--cert27 .modal__caption { display: none; }
+.modal__card.modal__card--cert27 .modal__body {
+  padding: clamp(10px, 1.6vw, 14px) 0 4px;
+}
+.modal__card.modal__card--cert27 .cert { margin-top: 8px; }
+
+@media (max-width: 650px) {
+  .modal__card.modal__card--cert27 .modal__photo-wrap {
+    height: auto;
+  }
+  .modal__card.modal__card--cert27 .modal__photo {
+    max-height: min(460px, 54dvh);
+  }
+}
+
+@media (max-height: 620px) {
+  .modal__card.modal__card--cert27 .modal__photo-wrap {
+    height: auto;
+  }
+  .modal__card.modal__card--cert27 .modal__photo {
+    max-height: min(460px, 42dvh);
   }
 }
 

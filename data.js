@@ -223,12 +223,16 @@ const ADVENT_DATA = [
     day: 27,
     tint: 'rose',
     span: 'tall',
-    title: 'ЖУК УХОДИ ЕЩЕ РАНО',
-    caption: 'ЖУК УХОДИ ЕЩЕ РАНО',
+    photo: 'images/27.jpeg',
+    title: 'Бенни с Ричи скинулись, чтобы извиниться за то, что съели все твои трусы. Лови сертификат в Belle You!',
+    caption: 'Бенни с Ричи скинулись, чтобы извиниться за то, что съели все твои трусы. Лови сертификат в Belle You!',
     gift: {
       type: 'certificate',
-      text: 'ЖУК УХОДИ ЕЩЕ РАНО',
-      buttonLabel: 'ЖУК УХОДИ ЕЩЕ РАНО',
+      title: 'Сертификат в Belle You',
+      text: 'Бенни с Ричи скинулись, чтобы извиниться за то, что съели все твои трусы.',
+      buttonLabel: 'Получить сертификат',
+      certificateUrl: 'certificates/day27-certificate.pdf',
+      downloadName: 'day27-certificate.pdf',
       code: '№ 27 · 12 · 2026'
     }
   },
