@@ -2106,8 +2106,11 @@ a.gift-action__btn:active {
   }
 
   /* Ячейка 29 на мобиле — высокая вертикальная карточка (span 1×3):
-     зевающий стикер растёт по высоте (раньше упирался в ширину узкой колонки) */
-  .cell[data-day="29"] img {
+     зевающий стикер растёт по высоте (раньше упирался в ширину узкой колонки).
+     ВАЖНО: только сам стикер (.cell__sticker) — миниатюра .cell__thumb
+     (картинка 29.jpeg) живёт в общей сетке и не должна получать
+     width 115% / transform translateX(-50%) (иначе вылезает за ячейку). */
+  .cell[data-day="29"] .cell__sticker {
     width: auto !important;
     height: 76% !important;
     max-width: 115% !important;
@@ -2244,6 +2247,126 @@ a.gift-action__btn:active {
 }
 
 .cell--opened .cell__day { z-index: 5; }
+
+/* ---------- ДЕНЬ 29 — ПЕРЕРЫВ: картинка с Ярославом и табличкой
+   «ПЕРЕРЫВ» (images/29.jpeg) — стандартная миниатюра .cell__thumb из
+   data.js (item.photo), как у остальных дней; в открытой ячейке 29-го
+   картинка вписывается целиком, без обрезки (object-fit: contain). ---------- */
+
+.cell[data-day="29"].cell--opened .cell__thumb {
+  object-fit: contain;
+}
+
+.cell[data-day="29"] {
+  align-items: center;
+  justify-content: center;
+}
+
+/* Цифра дня и снежинка у 29-го — над картинкой */
+.cell[data-day="29"] .cell__day,
+.cell[data-day="29"] .cell__snow { z-index: 5; }
+
+/* ---------- ДЕНЬ 29 — МОДАЛКА: картинка с Ярославом и табличкой
+   «ПЕРЕРЫВ» (29.jpeg) над карточкой-купоном, contain без обрезки ---------- */
+
+.modal__card.modal__card--break29 {
+  width: min(94vw, 560px);
+  max-width: min(94vw, 560px);
+  overflow: hidden;
+}
+
+.modal__card.modal__card--break29 .modal__title { display: none; }
+
+.modal__card.modal__card--break29 .modal__body {
+  width: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal__card.modal__card--break29 .modal__body > .modal__gift {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* День 29: картинка 29.jpeg рендерится внутри .modal__gift над карточкой
+   купона (.photo-strip--break, см. renderGift), поэтому верхняя пустая
+   обёртка фото в модалке 29-го дня скрыта — как у дня 28. */
+.modal__card.modal__card--break29 .modal__photo-wrap {
+  display: none;
+}
+
+.modal__card.modal__card--break29 .modal__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(460px, 56dvh);
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: center;
+  background: transparent;
+}
+
+.modal__card.modal__card--break29 .modal__caption {
+  display: none;
+}
+
+/* Контейнер картинки дня 29: картинка contain — Ярослав и табличка
+   «ПЕРЕРЫВ» целиком, без обрезки краёв. */
+.modal__card.modal__card--break29 .photo-strip--break {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 10px;
+  line-height: 0;
+  overflow: hidden;
+  border-radius: clamp(14px, 2vw, 20px);
+}
+
+.modal__card.modal__card--break29 .photo-strip--break .modal__photo,
+.modal__card.modal__card--break29 .photo-strip--break .day29-photo {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: min(460px, 56dvh);
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: center;
+}
+
+.modal__card.modal__card--break29 .cert {
+  margin-top: 0;
+  width: 100%;
+}
+
+.modal__card.modal__card--break29 .cert__title { margin-top: 0; }
+
+.modal__card.modal__card--break29 .cert__text { margin-bottom: 0; }
+
+.modal__card.modal__card--break29 .cert__eyebrow { display: none; }
+.modal__card.modal__card--break29 .cert__code { display: none; }
+
+@media (max-width: 650px) {
+  .modal__card.modal__card--break29 .modal__photo-wrap { display: none; }
+
+  .modal__card.modal__card--break29 .modal__photo,
+  .modal__card.modal__card--break29 .photo-strip--break .day29-photo {
+    max-height: min(460px, 54dvh);
+  }
+}
+
+@media (max-height: 620px) {
+  .modal__card.modal__card--break29 .modal__photo-wrap { display: none; }
+
+  .modal__card.modal__card--break29 .modal__photo,
+  .modal__card.modal__card--break29 .photo-strip--break .day29-photo {
+    max-height: min(460px, 42dvh);
+  }
+}
 
 /* ============================================================
    СКРЫТИЕ СТИКЕРА У ОТКРЫТОЙ ЯЧЕЙКИ
@@ -2845,7 +2968,27 @@ a.gift-action__btn:active {
   object-position: center;
 }
 
-.modal__photo-wrap:not(.photo-strip--lightning) > .photo-strip { display: none; }
+/* Оверлей-полоса под молнии дня 28: пустой абсолютный слой ПОВЕРХ картинки
+   #modal-photo внутри .modal__photo-wrap (картинка остаётся прямым дочерним
+   элементом обёртки). Полоса ничего не перекрывает — pointer-events: none.
+   Показывается только для дня 28 (.modal__card--cert28). */
+.modal__card.modal__card--cert28 .modal__photo-wrap > .photo-strip--lightning {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  margin: 0;
+  pointer-events: none;
+  line-height: 0;
+  overflow: visible;
+}
+
+/* Для остальных дней слой молний скрыт (класс cert28 есть только у 28-го). */
+.modal__card:not(.modal__card--cert28) .modal__photo-wrap > .photo-strip--lightning {
+  display: none;
+}
 
 /* Лёгкое жёлто-голубое свечение от парня: без анимации, без лагов. */
 .modal__card.modal__card--cert28 .photo-strip::after {
@@ -2861,6 +3004,24 @@ a.gift-action__btn:active {
   mix-blend-mode: screen;
 }
 
+/* Молнии скрыты по умолчанию (в других днях их быть не должно); показываются
+   только в 28-м дне для SVG-оверлея внутри .photo-strip--lightning (купон). */
+.day28-lightning {
+  display: none;
+}
+
+.modal__card.modal__card--cert28 .day28-lightning--coupon {
+  display: block;
+  opacity: 1;
+}
+
+/* День 28: верхняя обёртка фото (.modal__photo-wrap) дублирует картинку —
+   она уже рендерится внутри .modal__gift (.photo-strip--lightning), поэтому
+   скрываем дубль только у 28-го дня. */
+.modal__card.modal__card--cert28 .modal__photo-wrap {
+  display: none !important;
+}
+
 .modal__card.modal__card--cert28 .day28-lightning {
   position: absolute;
   inset: 0;
@@ -2869,10 +3030,6 @@ a.gift-action__btn:active {
   height: 100%;
   pointer-events: none;
   overflow: visible;
-  opacity: 0;
-}
-
-.modal__card.modal__card--cert28 .photo-strip--lightning .day28-lightning {
   opacity: 1;
 }
 

@@ -1773,6 +1773,10 @@
     );
   }
 
+  /* День 29: отдельного слоя-картинки в ячейке больше нет — картинка
+     29.jpeg приходит стандартной миниатюрой .cell__thumb (item.photo из
+     data.js) при открытии дня и скрывается вместе с .cell--opened. */
+
   function renderGrid() {
     if (!els.grid) return;
     const frag = document.createDocumentFragment();
@@ -1951,11 +1955,13 @@
     // здесь, а не трогая обработчики и разметку фото (хотспот 23-го дня
     // продолжает жить в той же обёртке).
     card.classList.toggle('modal__card--cert28', Number(day) === 28);
+    // День 29: перерыв — картинка с Ярославом и табличкой «ПЕРЕРЫВ»
+    // (29.jpeg) над карточкой-купоном, без обрезки (contain).
+    card.classList.toggle('modal__card--break29', Number(day) === 29);
 
-    // День 28: молнии бьют от Ярослава (супердомохозяйки) поверх фото дня.
-    // Включается/выключается классами на <img>, SVG создаётся один раз и
-    // переиспользуется (плейсхолдер между <img> и подписью).
-    setLightningDay(day);
+    // Молнии дня 28 в .modal__photo-wrap больше не создаются: SVG-оверлей
+    // рендерится внутри renderGift() (.day28-lightning--coupon) над карточкой
+    // купона, поэтому setLightningDay() / ensureLightning() удалены.
 
     // Хотспот-ссылка над кнопкой «СМОТРЕТЬ ВИДЕО» — единственный кликабельный
     // элемент письма: <a target="_blank">, а не кнопка, чтобы работала честная ссылка.
@@ -1981,11 +1987,6 @@
   }
 
   /* ---------- День 28: молнии от Ярослава ---------- */
-
-  // Полоса-плейсхолдер под <img>: картинка дня 28 получает contain и
-  // может быть уже обёртки; полоса занимает ровно её видимую область,
-  // поэтому молнии (в координатах SVG 100x100) попадают точно по фото.
-  const LIGHTNING_STRIP = '.photo-strip';
 
   const LNG_NS = 'http://www.w3.org/2000/svg';
 
@@ -2025,72 +2026,6 @@
       Object.keys(attrs).forEach((key) => node.setAttribute(key, attrs[key]));
     }
     return node;
-  }
-
-  function ensureLightning() {
-    const wrap = els.modalPhotoWrap;
-    const img = els.modalPhoto;
-    if (!wrap || !img) return null;
-
-    let strip = wrap.querySelector(LIGHTNING_STRIP);
-    if (!strip) {
-      strip = document.createElement('div');
-      strip.className = 'photo-strip';
-      if (img.parentNode === wrap) wrap.insertBefore(strip, img);
-      else wrap.appendChild(strip);
-    }
-    if (img.parentNode !== strip) strip.appendChild(img);
-
-    if (strip.querySelector('.day28-lightning')) return strip;
-
-    // Градиент «жёлтое ядро → голубой хвост» и свечение (drop-shadow в CSS).
-    const grad = lngEl('linearGradient', {
-      id: 'day28Lg', x1: '0', y1: '0', x2: '1', y2: '1'
-    });
-    grad.appendChild(lngEl('stop', { offset: '0', 'stop-color': '#FFF6B0' }));
-    grad.appendChild(lngEl('stop', { offset: '0.45', 'stop-color': '#FFE94D' }));
-    grad.appendChild(lngEl('stop', { offset: '1', 'stop-color': '#8FD8FF' }));
-
-    const defs = lngEl('defs');
-    defs.appendChild(grad);
-
-    const svg = lngEl('svg', {
-      class: 'day28-lightning',
-      viewBox: '0 0 100 100',
-      preserveAspectRatio: 'none',
-      'aria-hidden': 'true',
-      focusable: 'false'
-    });
-    svg.appendChild(defs);
-
-    LIGHTNING_BOLTS.forEach((bolt) => {
-      svg.appendChild(lngEl('path', {
-        class: bolt.cls,
-        d: bolt.d,
-        pathLength: '100',
-        fill: 'none',
-        stroke: 'url(#day28Lg)',
-        'stroke-width': '0.3',
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round'
-      }));
-    });
-
-    strip.appendChild(svg);
-    return strip;
-  }
-
-  /** Включает молнии только для day === 28 (и «гасит» их для остальных дней). */
-  function setLightningDay(day) {
-    const isLightningDay = Number(day) === 28;
-    const strip = ensureLightning();
-    const wrap = els.modalPhotoWrap;
-    if (!strip || !wrap) return;
-
-    strip.classList.toggle('photo-strip--lightning', isLightningDay);
-    wrap.querySelectorAll('.lightning-bolt').forEach((bolt) => {
-      bolt.classList.toggle('is-off', !isLightningDay);
-    });
   }
 
   /* ---------- Мини-игра «Меню завтрака» (day === 25) ---------- */
@@ -3281,15 +3216,38 @@
         day28Stage.appendChild(day28Svg);
         els.modalGift.appendChild(day28Stage);
       }
+      // День 29: над карточкой — та же картинка с Ярославом и табличкой
+      // «ПЕРЕРЫВ» (images/29.jpeg), что и внутри ячейки 29 на сетке.
+      if (Number(item.day) === 29) {
+        const day29Stage = document.createElement('div');
+        day29Stage.className = 'photo-strip photo-strip--break';
+
+        const day29Img = document.createElement('img');
+        day29Img.className = 'modal__photo day29-photo';
+        day29Img.alt = 'Ярослав с табличкой «ПЕРЕРЫВ»';
+        day29Img.decoding = 'async';
+        day29Img.draggable = false;
+        setPhotoSrc(day29Img, item.day, item.photo);
+
+        day29Stage.appendChild(day29Img);
+        els.modalGift.appendChild(day29Stage);
+      }
       // День 28: у купона нет надзаголовка «КУПОН СУПЕРДОМОХОЗЯЙКИ ЯРОСЛАВА»
       // и строки «№ 28 · 12 · 2026» — оставляем только заголовок, описание и
       // картинку с молниями (см. style.css, .modal__card--cert28).
+      // День 29: картинка (29.jpeg) над карточкой купона — как у 27/28-го;
+      // надзаголовок и код «№ 29 · 12 · 2026» не нужны.
+      // День 29: картинка (29.jpeg) над карточкой купона — как у 27/28-го;
+      // надзаголовок и код «№ 29 · 12 · 2026» не нужны.
+      const isBreak29Day = Number(item.day) === 29;
       const isCert28Day = Number(item.day) === 28;
-      const certCode = isCert28Day ? '' : (g.code || '');
-      const certBtnLabel = isCert28Day ? '' : (g.buttonLabel || 'Забрать подарок');
+      const hideCertChrome = isCert28Day || isBreak29Day;
+      const certEyeless = Number(item.day) === 27 || hideCertChrome;
+      const certCode = hideCertChrome ? '' : (g.code || '');
+      const certBtnLabel = hideCertChrome ? '' : (g.buttonLabel || 'Забрать подарок');
       cert.innerHTML =
         '<div class="cert__inner">' +
-          ((Number(item.day) === 27 || isCert28Day)
+          (certEyeless
             ? ''
             : '<p class="cert__eyebrow">' + esc(g.eyebrow || 'Подарочный сертификат для Вали') + '</p>') +
           (g.title ? '<h3 class="cert__title">' + esc(g.title) + '</h3>' : '') +
@@ -3567,7 +3525,11 @@
     // День 28: верхний заголовок над картинкой (дубль «Супердомохозяйка
     // Ярослав: МЕГА-версия 🐕») не нужен — шутка остаётся в карточке купона,
     // поэтому .modal__title пустой (скрыт стилями .modal__card--cert28).
-    els.modalTitle.textContent = (Number(item.day) === 28)
+    // День 29: заголовок-дубль не нужен — «Перерыв — вернёмся к вечеру»
+    // стоит в карточке подарка, поэтому .modal__title пустой (скрыт стилями
+    // .modal__card--break29).
+    const isBreak29Day = Number(item.day) === 29;
+    els.modalTitle.textContent = (Number(item.day) === 28 || isBreak29Day)
       ? ''
       : (isPhotoLinkDay
           ? ''
@@ -3579,7 +3541,9 @@
     }
     const dayPhotoAlt = Number(item.day) === 28
       ? 'Супердомохозяйка Ярослав: мега-версия с выгулом собак'
-      : null;
+      : Number(item.day) === 29
+        ? 'Ярослав с табличкой «ПЕРЕРЫВ»'
+        : null;
 
     els.modalCaption.textContent = (isPhotoLinkDay || isCert27Day) ? '' : (item.caption || '');
     els.modalPhoto.alt = isPhotoLinkDay
