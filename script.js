@@ -1773,9 +1773,9 @@
     );
   }
 
-  /* День 29: отдельного слоя-картинки в ячейке больше нет — картинка
-     29.jpeg приходит стандартной миниатюрой .cell__thumb (item.photo из
-     data.js) при открытии дня и скрывается вместе с .cell--opened. */
+  /* День 29: отдельного слоя-картинки в ячейке нет — 29.jpeg приходит
+     стандартной миниатюрой .cell__thumb (item.photo из data.js) при
+     открытии дня и скрывается вместе с .cell--opened. */
 
   function renderGrid() {
     if (!els.grid) return;
@@ -1951,13 +1951,13 @@
     // День 27: модалка-сертификат Belle You — своя картинка (contain, без
     // обрезки собак), короткий заголовок «День 27» и контрастная кнопка.
     card.classList.toggle('modal__card--cert27', Number(day) === 27);
-    // День 27: картинка-сертификат (своя, без обрезки) — переключаем класс
+    // День 28: картинка-сертификат (своя, без обрезки) — переключаем класс
     // здесь, а не трогая обработчики и разметку фото (хотспот 23-го дня
     // продолжает жить в той же обёртке).
     card.classList.toggle('modal__card--cert28', Number(day) === 28);
-    // День 29: перерыв — картинка с Ярославом и табличкой «ПЕРЕРЫВ»
-    // (29.jpeg) над карточкой-купоном, без обрезки (contain).
-    card.classList.toggle('modal__card--break29', Number(day) === 29);
+    // День 29: тостер для завтраков — картинка 29.jpeg целиком (contain,
+    // без обрезки тостера и собак), прозрачный фон, снизу — сертификат.
+    card.classList.toggle('modal__card--cert29', Number(day) === 29);
 
     // Молнии дня 28 в .modal__photo-wrap больше не создаются: SVG-оверлей
     // рендерится внутри renderGift() (.day28-lightning--coupon) над карточкой
@@ -3216,32 +3216,11 @@
         day28Stage.appendChild(day28Svg);
         els.modalGift.appendChild(day28Stage);
       }
-      // День 29: над карточкой — та же картинка с Ярославом и табличкой
-      // «ПЕРЕРЫВ» (images/29.jpeg), что и внутри ячейки 29 на сетке.
-      if (Number(item.day) === 29) {
-        const day29Stage = document.createElement('div');
-        day29Stage.className = 'photo-strip photo-strip--break';
-
-        const day29Img = document.createElement('img');
-        day29Img.className = 'modal__photo day29-photo';
-        day29Img.alt = 'Ярослав с табличкой «ПЕРЕРЫВ»';
-        day29Img.decoding = 'async';
-        day29Img.draggable = false;
-        setPhotoSrc(day29Img, item.day, item.photo);
-
-        day29Stage.appendChild(day29Img);
-        els.modalGift.appendChild(day29Stage);
-      }
       // День 28: у купона нет надзаголовка «КУПОН СУПЕРДОМОХОЗЯЙКИ ЯРОСЛАВА»
       // и строки «№ 28 · 12 · 2026» — оставляем только заголовок, описание и
       // картинку с молниями (см. style.css, .modal__card--cert28).
-      // День 29: картинка (29.jpeg) над карточкой купона — как у 27/28-го;
-      // надзаголовок и код «№ 29 · 12 · 2026» не нужны.
-      // День 29: картинка (29.jpeg) над карточкой купона — как у 27/28-го;
-      // надзаголовок и код «№ 29 · 12 · 2026» не нужны.
-      const isBreak29Day = Number(item.day) === 29;
       const isCert28Day = Number(item.day) === 28;
-      const hideCertChrome = isCert28Day || isBreak29Day;
+      const hideCertChrome = isCert28Day;
       const certEyeless = Number(item.day) === 27 || hideCertChrome;
       const certCode = hideCertChrome ? '' : (g.code || '');
       const certBtnLabel = hideCertChrome ? '' : (g.buttonLabel || 'Забрать подарок');
@@ -3525,11 +3504,7 @@
     // День 28: верхний заголовок над картинкой (дубль «Супердомохозяйка
     // Ярослав: МЕГА-версия 🐕») не нужен — шутка остаётся в карточке купона,
     // поэтому .modal__title пустой (скрыт стилями .modal__card--cert28).
-    // День 29: заголовок-дубль не нужен — «Перерыв — вернёмся к вечеру»
-    // стоит в карточке подарка, поэтому .modal__title пустой (скрыт стилями
-    // .modal__card--break29).
-    const isBreak29Day = Number(item.day) === 29;
-    els.modalTitle.textContent = (Number(item.day) === 28 || isBreak29Day)
+    els.modalTitle.textContent = Number(item.day) === 28
       ? ''
       : (isPhotoLinkDay
           ? ''
@@ -3541,11 +3516,13 @@
     }
     const dayPhotoAlt = Number(item.day) === 28
       ? 'Супердомохозяйка Ярослав: мега-версия с выгулом собак'
-      : Number(item.day) === 29
-        ? 'Ярослав с табличкой «ПЕРЕРЫВ»'
-        : null;
+      : null;
 
-    els.modalCaption.textContent = (isPhotoLinkDay || isCert27Day) ? '' : (item.caption || '');
+    const isFullImgDay = Number(item.day) === 30;
+    els.modalCard.classList.toggle('modal__card--fullimg', isFullImgDay);
+    if (isFullImgDay) els.modalTitle.textContent = '';
+
+    els.modalCaption.textContent = (isPhotoLinkDay || isCert27Day || isFullImgDay) ? '' : (item.caption || '');
     els.modalPhoto.alt = isPhotoLinkDay
       ? 'Видеопоздравление от Kinder'
       : (isCert27Day
@@ -3556,7 +3533,7 @@
     setHandwritingDay(item.day);
     setHotspotDay(item.day);
     setMenuGameDay(item.day);
-    if (isPhotoLinkDay) {
+    if (isPhotoLinkDay || isFullImgDay) {
       els.modalGift.innerHTML = '';
     } else {
       renderGift(item);

@@ -2248,13 +2248,13 @@ a.gift-action__btn:active {
 
 .cell--opened .cell__day { z-index: 5; }
 
-/* ---------- ДЕНЬ 29 — ПЕРЕРЫВ: картинка с Ярославом и табличкой
-   «ПЕРЕРЫВ» (images/29.jpeg) — стандартная миниатюра .cell__thumb из
-   data.js (item.photo), как у остальных дней; в открытой ячейке 29-го
-   картинка вписывается целиком, без обрезки (object-fit: contain). ---------- */
+/* ---------- ДЕНЬ 29 — ТОСТЕР ДЛЯ ЗАВТРАКОВ: картинка 29.jpeg
+   (тостер + две собаки внизу) — в открытой ячейке сетки миниатюра
+   вписывается целиком, без обрезки (object-fit: contain). ---------- */
 
 .cell[data-day="29"].cell--opened .cell__thumb {
   object-fit: contain;
+  object-position: center bottom;
 }
 
 .cell[data-day="29"] {
@@ -2266,104 +2266,83 @@ a.gift-action__btn:active {
 .cell[data-day="29"] .cell__day,
 .cell[data-day="29"] .cell__snow { z-index: 5; }
 
-/* ---------- ДЕНЬ 29 — МОДАЛКА: картинка с Ярославом и табличкой
-   «ПЕРЕРЫВ» (29.jpeg) над карточкой-купоном, contain без обрезки ---------- */
+/* ---------- ДЕНЬ 29 — МОДАЛКА: картинка 29.jpeg целиком, без обрезки
+   (тостер и собаки внизу видны полностью), прозрачный фон без
+   ромбовидной заглушки, под фото — карточка сертификата. ---------- */
 
-.modal__card.modal__card--break29 {
+.modal__card.modal__card--cert29 {
   width: min(94vw, 560px);
   max-width: min(94vw, 560px);
   overflow: hidden;
+  padding: clamp(10px, 1.4vw, 16px);
 }
 
-.modal__card.modal__card--break29 .modal__title { display: none; }
+/* Верхний заголовок над картинкой не нужен: название «Новый тостер на
+   нашу кухню» стоит в карточке подарка. */
+.modal__card.modal__card--cert29 .modal__title { display: none; }
 
-.modal__card.modal__card--break29 .modal__body {
+.modal__card.modal__card--cert29 .modal__body {
   width: 100%;
   padding: 0;
   display: flex;
   flex-direction: column;
 }
 
-.modal__card.modal__card--break29 .modal__body > .modal__gift {
+.modal__card.modal__card--cert29 .modal__body > .modal__gift {
   width: 100%;
   display: flex;
   flex-direction: column;
 }
 
-/* День 29: картинка 29.jpeg рендерится внутри .modal__gift над карточкой
-   купона (.photo-strip--break, см. renderGift), поэтому верхняя пустая
-   обёртка фото в модалке 29-го дня скрыта — как у дня 28. */
-.modal__card.modal__card--break29 .modal__photo-wrap {
-  display: none;
+.modal__card.modal__card--cert29 .modal__photo-wrap {
+  position: relative;
+  width: 100%;
+  margin: 0 0 10px;
+  aspect-ratio: auto;
+  height: auto;
+  max-height: none;
+  display: block;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+  border-radius: clamp(14px, 2vw, 20px);
 }
 
-.modal__card.modal__card--break29 .modal__photo {
+.modal__card.modal__card--cert29 .modal__photo {
   display: block;
   width: 100%;
   height: auto;
-  max-height: min(460px, 56dvh);
+  max-height: 460px;
   margin: 0 auto;
   object-fit: contain;
   object-position: center;
   background: transparent;
 }
 
-.modal__card.modal__card--break29 .modal__caption {
-  display: none;
-}
+.modal__card.modal__card--cert29 .modal__caption { display: none; }
 
-/* Контейнер картинки дня 29: картинка contain — Ярослав и табличка
-   «ПЕРЕРЫВ» целиком, без обрезки краёв. */
-.modal__card.modal__card--break29 .photo-strip--break {
-  position: relative;
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  margin: 0 0 10px;
-  line-height: 0;
-  overflow: hidden;
-  border-radius: clamp(14px, 2vw, 20px);
-}
-
-.modal__card.modal__card--break29 .photo-strip--break .modal__photo,
-.modal__card.modal__card--break29 .photo-strip--break .day29-photo {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  max-height: min(460px, 56dvh);
-  margin: 0 auto;
-  object-fit: contain;
-  object-position: center;
-}
-
-.modal__card.modal__card--break29 .cert {
+.modal__card.modal__card--cert29 .cert {
   margin-top: 0;
   width: 100%;
 }
 
-.modal__card.modal__card--break29 .cert__title { margin-top: 0; }
+.modal__card.modal__card--cert29 .cert__title { margin-top: 0; }
 
-.modal__card.modal__card--break29 .cert__text { margin-bottom: 0; }
-
-.modal__card.modal__card--break29 .cert__eyebrow { display: none; }
-.modal__card.modal__card--break29 .cert__code { display: none; }
+.modal__card.modal__card--cert29 .cert__text { margin-bottom: 0; }
 
 @media (max-width: 650px) {
-  .modal__card.modal__card--break29 .modal__photo-wrap { display: none; }
+  .modal__card.modal__card--cert29 .modal__photo-wrap { height: auto; }
 
-  .modal__card.modal__card--break29 .modal__photo,
-  .modal__card.modal__card--break29 .photo-strip--break .day29-photo {
+  .modal__card.modal__card--cert29 .modal__photo {
     max-height: min(460px, 54dvh);
   }
 }
 
 @media (max-height: 620px) {
-  .modal__card.modal__card--break29 .modal__photo-wrap { display: none; }
+  .modal__card.modal__card--cert29 .modal__photo-wrap { height: auto; }
 
-  .modal__card.modal__card--break29 .modal__photo,
-  .modal__card.modal__card--break29 .photo-strip--break .day29-photo {
+  .modal__card.modal__card--cert29 .modal__photo {
     max-height: min(460px, 42dvh);
   }
 }
@@ -4448,6 +4427,160 @@ a.gift-action__btn:active {
     filter: blur(9px);
     transform: translateY(-22px) scale(.9) rotate(2deg);
   }
+}
+
+/* ============================================================
+   ДЕНЬ 30 — ТОЛЬКО КАРТИНКА (как день 24: чистый полноэкранный
+   кадр без карточки, фона, рамки и подписи)
+
+   Карточка получает класс .modal__card--fullimg (только day === 30):
+   - нижний текстовый блок (.modal__body) и подпись (.modal__caption)
+     скрываются;
+   - у самой карточки/обёртки/картинки нет фона, рамки, тени и отступов;
+   - картинка показывается целиком: object-fit: contain, height: auto,
+     max-height: 90dvh (без обрезки по 4:3);
+   - поверх картинки остаётся только кнопка закрытия в углу.
+   ============================================================ */
+
+.modal__card.modal__card--fullimg .modal__body,
+.modal__card.modal__card--fullimg .modal__caption {
+  display: none;
+}
+
+.modal__card.modal__card--fullimg {
+  width: auto;
+  max-width: min(92vw, 540px);
+  max-height: 90dvh;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  overflow: hidden;
+}
+
+.modal__card.modal__card--fullimg .modal__photo-wrap {
+  position: relative;
+  width: 100%;
+  height: auto;
+  max-height: 90dvh;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  aspect-ratio: auto;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.modal__card.modal__card--fullimg .modal__photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 90dvh;
+  object-fit: contain;
+  object-position: center;
+  border: none;
+  outline: none;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+/* Никаких псевдоэлементов, outline и фонов по краям у модалки/обёртки/картинки */
+.modal__card.modal__card--fullimg::before,
+.modal__card.modal__card--fullimg::after,
+.modal__card.modal__card--fullimg .modal__photo-wrap::before,
+.modal__card.modal__card--fullimg .modal__photo-wrap::after,
+.modal__card.modal__card--fullimg .modal__photo::before,
+.modal__card.modal__card--fullimg .modal__photo::after {
+  content: none;
+  display: none;
+}
+
+/* Кнопка закрытия — поверх картинки, без белой подложки/рамки */
+.modal__card.modal__card--fullimg .modal__close {
+  top: 10px;
+  right: 10px;
+  z-index: 7;
+}
+
+/* Мобилка: та же картинка, без белой рамки и отступов */
+@media (max-width: 650px) {
+  .modal__card.modal__card--fullimg {
+    max-width: min(92vw, 540px);
+    max-height: 90dvh;
+    padding: 0;
+  }
+  .modal__card.modal__card--fullimg .modal__photo,
+  .modal__card.modal__card--fullimg .modal__photo-wrap {
+    max-height: 90dvh;
+  }
+}
+
+@media (max-width: 520px) {
+  .modal__card.modal__card--fullimg { padding: 0; }
+  .modal__card.modal__card--fullimg .modal__close { top: 8px; right: 8px; }
+}
+
+/* ── 30 декабря: картинка целиком, без обрезки и белой рамки ─────────
+   Дубль для случая, когда атрибут data-day="30" на .modal__card уже
+   выставлен (setHandwritingDay), а класс ещё не переключён. Правила
+   полностью совпадают с .modal__card--fullimg выше. */
+.modal__card[data-day="30"] {
+  width: auto !important;
+  max-width: min(92vw, 540px) !important;
+  max-height: 90dvh !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  overflow: hidden !important;
+}
+
+.modal__card[data-day="30"] .modal__body,
+.modal__card[data-day="30"] .modal__caption {
+  display: none !important;
+}
+
+.modal__card[data-day="30"] .modal__photo-wrap {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 90dvh !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: visible !important;
+}
+
+.modal__card[data-day="30"] .modal__photo {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: 90dvh !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+}
+
+.modal__card[data-day="30"] .modal__close {
+  top: 10px !important;
+  right: 10px !important;
+  z-index: 7 !important;
 }
 
 /* ---------- 8. Конфетти/искры при 4/4 ---------- */
