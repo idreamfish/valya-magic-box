@@ -105,6 +105,7 @@
   /** Доступна ли ячейка с данным числом декабря. */
   function isDayAvailable(day) {
     if (testMode) return true;
+    if (Number(day) === 31) return false;
 
     const now = new Date();
     const y = now.getFullYear();
@@ -4423,7 +4424,8 @@
     ensureSpoonHotspot();
     ensureMenuGameButton();
 
-    // Восстанавливаем открытые ячейки
+    // Восстанавливаем открытые ячейки (31-й день оставляем закрытым)
+    opened.delete(31);
     opened.forEach((day) => {
       if (byDay.has(day)) markCellOpened(day);
     });
